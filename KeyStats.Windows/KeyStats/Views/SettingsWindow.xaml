@@ -161,6 +161,13 @@
                              LostFocus="BackupDays_LostFocus"
                              AutomationProperties.Name="{x:Static p:Strings.Settings_BackupRetention}"/>
                 </Grid>
+
+                <Button Content="{x:Static p:Strings.Settings_OpenBackupDirectory}"
+                        Style="{DynamicResource GhostButton}"
+                        MinWidth="70"
+                        Margin="0,10,0,0"
+                        HorizontalAlignment="Left"
+                        Click="OpenBackupDirectory_Click"/>
             </StackPanel>
         </Border>
 

@@ -1,4 +1,6 @@
+using System;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
@@ -23,6 +25,7 @@ public partial class SettingsWindow : Window
     private const string LatestReleaseApiUrl = "https://api.github.com/repos/kieng1997/keyStats/releases/latest";
     private const string ReleasesUrl = GitHubUrl + "/releases";
     private const double WindowEdgeMargin = 16;
+    private readonly string? _backupDirectory;
     private static readonly HttpClient UpdateHttpClient = CreateUpdateHttpClient();
     private bool _isLoadingFloatingStats = true;
     private bool _isLoadingScrollSteps = true;
@@ -34,9 +37,10 @@ public partial class SettingsWindow : Window
         return client;
     }
 
-    public SettingsWindow()
+    public SettingsWindow(string? backupDirectory)
     {
         InitializeComponent();
+        _backupDirectory = backupDirectory;
         MaxHeight = System.Math.Max(1, SystemParameters.WorkArea.Height - WindowEdgeMargin * 2);
         VersionTextBlock.Text = string.Format(KeyStats.Properties.Strings.Settings_VersionFormat, GetDisplayVersion());
         ThemeComboBox.SelectedValue = StatsManager.Instance.Settings.ThemePreference;
@@ -557,6 +561,28 @@ public partial class SettingsWindow : Window
         }
 
         StatsManager.Instance.UpdateMouseScrollStepsPerRevolution(steps);
+    }
+
+    private void OpenBackupDirectory_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(_backupDirectory))
+            {
+                MessageBox.Show(this, KeyStats.Properties.Strings.Settings_OpenBackupFailedMessage, KeyStats.Properties.Strings.App_Name, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            Directory.CreateDirectory(_backupDirectory);
+            Process.Start(new ProcessStartInfo(_backupDirectory)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show(this, KeyStats.Properties.Strings.Settings_OpenBackupFailedMessage, KeyStats.Properties.Strings.App_Name, MessageBoxButton.OK, MessageBoxImage.Information);
+        }
     }
 
     private void OpenGitHub_Click(object sender, RoutedEventArgs e)

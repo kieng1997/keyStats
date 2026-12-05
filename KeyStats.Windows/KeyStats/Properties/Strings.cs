@@ -91,6 +91,8 @@ public static class Strings
     public static string Settings_BackupDesc => Get(nameof(Settings_BackupDesc));
     public static string Settings_BackupInterval => Get(nameof(Settings_BackupInterval));
     public static string Settings_BackupRetention => Get(nameof(Settings_BackupRetention));
+    public static string Settings_OpenBackupDirectory => Get(nameof(Settings_OpenBackupDirectory));
+    public static string Settings_OpenBackupFailedMessage => Get(nameof(Settings_OpenBackupFailedMessage));
     public static string Settings_DistanceCalibration => Get(nameof(Settings_DistanceCalibration));
     public static string Settings_DistanceCalibrationDesc => Get(nameof(Settings_DistanceCalibrationDesc));
     public static string Settings_MouseScrollCalibration => Get(nameof(Settings_MouseScrollCalibration));
