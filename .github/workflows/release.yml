@@ -8,8 +8,6 @@ on:
 jobs:
   build-windows:
     runs-on: windows-latest
-    env:
-      KEYSTATS_SYNC_SERVICE_URL: ${{ vars.KEYSTATS_SYNC_PRODUCTION_URL }}
     outputs:
       version: ${{ steps.version.outputs.VERSION }}
 
@@ -34,17 +32,7 @@ jobs:
         working-directory: KeyStats.Windows
         run: |
           $version = '${{ steps.version.outputs.VERSION }}'
-          $syncUrl = $env:KEYSTATS_SYNC_SERVICE_URL
-          if ([string]::IsNullOrWhiteSpace($syncUrl)) {
-            Write-Host 'Sync service URL not configured; building without sync networking.'
-            .\build.ps1 -Configuration Release -Version $version
-          }
-          else {
-            if ($syncUrl -notmatch '^https://[A-Za-z0-9.-]+\.workers\.dev/?$') {
-              throw 'KEYSTATS_SYNC_PRODUCTION_URL must be a production workers.dev URL.'
-            }
-            .\build.ps1 -Configuration Release -Version $version -SyncServiceBaseUrl $syncUrl
-          }
+          .\build.ps1 -Configuration Release -Version $version
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4

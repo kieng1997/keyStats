@@ -1,9 +1,8 @@
 # KeyStats Windows Build Script
-# Usage: .\build.ps1 [Release|Debug] [-SyncServiceBaseUrl <https-url>] [-Version <x.y.z>]
+# Usage: .\build.ps1 [Release|Debug] [-Version <x.y.z>]
 
 param(
     [string]$Configuration = "Release",
-    [string]$SyncServiceBaseUrl = "",
     [string]$Version = ""
 )
 
@@ -81,16 +80,11 @@ catch {
 }
 
 $BuildProperties = @("/p:Version=$Version")
-$HasSyncServiceBaseUrl = -not [string]::IsNullOrWhiteSpace($SyncServiceBaseUrl)
-if ($HasSyncServiceBaseUrl) {
-    $BuildProperties += "/p:SyncServiceBaseUrl=$SyncServiceBaseUrl"
-}
 
 Write-Host "=== KeyStats Windows Build Script ===" -ForegroundColor Cyan
 Write-Host "Configuration: $Configuration" -ForegroundColor Yellow
 Write-Host "Version: $Version" -ForegroundColor Yellow
 Write-Host "Target Framework: .NET Framework 4.8" -ForegroundColor Yellow
-Write-Host "Sync service URL configured: $HasSyncServiceBaseUrl" -ForegroundColor Yellow
 Write-Host ""
 
 if (-not (Test-Path $ProjectFile)) {

@@ -78,16 +78,11 @@ public class StatsManager : IDisposable
     private bool _pendingSettingsSave;
     private volatile bool _isDisposed;
     private volatile bool _shutdownFlushCompleted;
-    private DisplayStatsAggregator? _displayStatsAggregator;
-    private Func<bool>? _isSyncEnabledProvider;
-    private Func<bool>? _isImportBlockedProvider;
 
     // Save gate (created lazily, see SaveGate) and the history aggregate cache.
     // All cache fields are read/written under _lock only.
     private object? _saveGate;
     private long _historyRevision;
-    private DisplayRemoteSnapshot? _remoteSnapshot;
-    private long _remoteSnapshotRevision = -1;
     private DateTime _historyMinDay;
     private long _historyMinDayRevision = -1;
     private DateTime _historyMinDayToday;
@@ -97,13 +92,12 @@ public class StatsManager : IDisposable
     private long _heatmapStartRevision = -1;
     private DateTime _heatmapStartToday;
     private DateTime _heatmapStartStatisticsDay;
-    private bool _heatmapStartSyncEnabled;
     private bool _heatmapStartValid;
     private HistoryAggregateEntry<(double PeakKPS, double PeakCPS)>? _peakCache;
     private Dictionary<KeyHistoryRange, HistoryAggregateEntry<Dictionary<string, int>>>? _keyHistoryCache;
     private Dictionary<AppStatsRange, HistoryAggregateEntry<Dictionary<string, AppStats>>>? _appSummaryCache;
     private Dictionary<(KeyboardHeatmapRange Range, string? AppName), HistoryAggregateEntry<HeatmapTotals>>? _heatmapCache;
-    private Dictionary<(HistoryRange Range, HistoryMetric Metric), HistoryAggregateEntry<TrendSeriesTotals>>? _trendCache;
+    private Dictionary<(HistoryRange Range, HistoryMetric Metric), HistoryAggregateEntry<List<(DateTime Date, double Value)>>>? _trendCache;
     private Dictionary<MouseTotalsRange, HistoryAggregateEntry<InputTotals>>? _inputTotalsCache;
 
     // KPS/CPS peak tracking (1-second sliding window)
@@ -653,32 +647,6 @@ public class StatsManager : IDisposable
         }
     }
 
-    public void ConfigureSyncDisplay(
-        DisplayStatsAggregator aggregator,
-        Func<bool> isSyncEnabledProvider,
-        Func<bool>? isImportBlockedProvider = null)
-    {
-        lock (_lock)
-        {
-            _displayStatsAggregator = aggregator;
-            _isSyncEnabledProvider = isSyncEnabledProvider;
-            _isImportBlockedProvider = isImportBlockedProvider ?? isSyncEnabledProvider;
-            InvalidateHistoryAggregatesLocked();
-        }
-
-        NotifyStatsUpdate();
-    }
-
-    public void NotifyRemoteStatsChanged()
-    {
-        lock (_lock)
-        {
-            InvalidateHistoryAggregatesLocked();
-        }
-
-        NotifyStatsUpdate();
-    }
-
     #region Persistence
 
     /// <summary>
@@ -1017,11 +985,6 @@ public class StatsManager : IDisposable
 
     public void ImportStatsData(byte[] data, ImportMode mode)
     {
-        if (_isImportBlockedProvider?.Invoke() == true)
-        {
-            throw new InvalidOperationException(KeyStats.Properties.Strings.Error_ImportDisabledWhileSyncing);
-        }
-
         if (data == null || data.Length == 0)
         {
             throw new InvalidDataException(KeyStats.Properties.Strings.Error_ImportEmpty);
@@ -1544,9 +1507,9 @@ public class StatsManager : IDisposable
     }
 
     /// <summary>
-    /// Monotonic revision of the immutable history view. It advances on day rollover, import,
-    /// reset, remote-data changes and sync display configuration changes, but not on ordinary
-    /// counter updates, so background refreshes can discard results computed across a change.
+    /// Monotonic revision of the immutable history view. It advances on day rollover, import and
+    /// reset, but not on ordinary counter updates, so background refreshes can discard results
+    /// computed across a change.
     /// </summary>
     public long HistoryRevision
     {
@@ -1562,8 +1525,6 @@ public class StatsManager : IDisposable
     private void InvalidateHistoryAggregatesLocked()
     {
         _historyRevision++;
-        _remoteSnapshot = null;
-        _remoteSnapshotRevision = -1;
         _historyMinDayValid = false;
         _heatmapStartValid = false;
         _peakCache = null;
@@ -1706,7 +1667,7 @@ public class StatsManager : IDisposable
             range,
             today => GetAppStatsDates(range, today),
             today => range == AppStatsRange.All
-                ? SelectLiveHistoryKeyDates(today, includeRemoteDays: false)
+                ? SelectLiveHistoryKeyDates(today)
                 : LiveDatesFrom(AppStatsRangeStart(range, today), today),
             AggregateAppStatsTotals,
             out var capture);
@@ -1719,7 +1680,7 @@ public class StatsManager : IDisposable
 
         foreach (var day in capture.LiveDays)
         {
-            MergeAppStats(ResolveDay(capture, day), totals);
+            MergeAppStats(day.Stats, totals);
         }
 
         return totals.Values
@@ -1732,7 +1693,7 @@ public class StatsManager : IDisposable
         var totals = new Dictionary<string, AppStats>(StringComparer.OrdinalIgnoreCase);
         foreach (var day in capture.StableDays)
         {
-            MergeAppStats(ResolveDay(capture, day), totals);
+            MergeAppStats(day.Stats, totals);
         }
 
         return totals;
@@ -1756,7 +1717,7 @@ public class StatsManager : IDisposable
         var normalizedDate = date.Date;
         lock (_lock)
         {
-            var daily = GetDailyStats(normalizedDate);
+            var daily = GetLocalDailyStats(normalizedDate);
             var apps = daily.AppStats.Values
                 .Where(app => app.KeyPresses > 0 || app.KeyPressCounts.Count > 0)
                 .OrderByDescending(app => app.KeyPresses)
@@ -1801,8 +1762,7 @@ public class StatsManager : IDisposable
 
         foreach (var day in capture.LiveDays)
         {
-            var daily = ResolveDay(capture, day);
-            var (dayKeyPresses, dayKeyCounts, dayAppName) = SelectHeatmapDaySource(daily, normalizedApp);
+            var (dayKeyPresses, dayKeyCounts, dayAppName) = SelectHeatmapDaySource(day.Stats, normalizedApp);
             totalKeyPresses += dayKeyPresses;
             selectedAppName ??= dayAppName;
 
@@ -1869,8 +1829,7 @@ public class StatsManager : IDisposable
 
         foreach (var day in capture.StableDays)
         {
-            var daily = ResolveDay(capture, day);
-            var (dayKeyPresses, dayKeyCounts, dayAppName) = SelectHeatmapDaySource(daily, appName);
+            var (dayKeyPresses, dayKeyCounts, dayAppName) = SelectHeatmapDaySource(day.Stats, appName);
             totalKeyPresses += dayKeyPresses;
             selectedAppName ??= dayAppName;
 
@@ -1939,19 +1898,6 @@ public class StatsManager : IDisposable
         }
 
         return dates;
-    }
-
-    /// <summary>
-    /// Single-date read used by the per-day heatmap view. Multi-day queries capture one
-    /// <see cref="DisplayRemoteSnapshot"/> and go through <see cref="ResolveDay"/> instead.
-    /// </summary>
-    private DailyStats GetDailyStats(DateTime date)
-    {
-        var local = GetLocalDailyStats(date);
-
-        return _displayStatsAggregator != null && _isSyncEnabledProvider?.Invoke() == true
-            ? _displayStatsAggregator.Aggregate(date.Date, local)
-            : local;
     }
 
     private DailyStats GetLocalDailyStats(DateTime date)
@@ -2229,30 +2175,27 @@ public class StatsManager : IDisposable
     #region History aggregate cache
 
     /// <summary>
-    /// Identifies the immutable part of the history view: the monotonic revision plus the
-    /// statistics day, the wall-clock day the query ranges were derived from, and whether
-    /// remote data currently contributes. Entries whose stamp no longer matches are ignored.
+    /// Identifies the immutable part of the history view: the monotonic revision, the statistics
+    /// day, and the wall-clock day the query ranges were derived from. Entries whose stamp no
+    /// longer matches are ignored.
     /// </summary>
     private readonly struct HistoryAggregateStamp
     {
-        public HistoryAggregateStamp(long revision, DateTime statisticsDay, DateTime today, bool syncEnabled)
+        public HistoryAggregateStamp(long revision, DateTime statisticsDay, DateTime today)
         {
             Revision = revision;
             StatisticsDay = statisticsDay;
             Today = today;
-            SyncEnabled = syncEnabled;
         }
 
         public long Revision { get; }
         public DateTime StatisticsDay { get; }
         public DateTime Today { get; }
-        public bool SyncEnabled { get; }
 
         public bool Matches(HistoryAggregateStamp other) =>
             Revision == other.Revision &&
             StatisticsDay == other.StatisticsDay &&
-            Today == other.Today &&
-            SyncEnabled == other.SyncEnabled;
+            Today == other.Today;
     }
 
     private sealed class HistoryAggregateEntry<T>
@@ -2271,21 +2214,15 @@ public class StatsManager : IDisposable
     {
         public HistoryAggregateCapture(
             HistoryAggregateStamp stamp,
-            DisplayStatsAggregator? aggregator,
-            DisplayRemoteSnapshot remote,
             List<(DateTime Date, DailyStats Stats)> stableDays,
             List<(DateTime Date, DailyStats Stats)> liveDays)
         {
             Stamp = stamp;
-            Aggregator = aggregator;
-            Remote = remote;
             StableDays = stableDays;
             LiveDays = liveDays;
         }
 
         public HistoryAggregateStamp Stamp { get; }
-        public DisplayStatsAggregator? Aggregator { get; }
-        public DisplayRemoteSnapshot Remote { get; }
 
         /// <summary>Days strictly before the statistics day: immutable until a revision bump.</summary>
         public List<(DateTime Date, DailyStats Stats)> StableDays { get; }
@@ -2308,20 +2245,6 @@ public class StatsManager : IDisposable
         public Dictionary<string, double> KeyCounts { get; }
         public int DayCount { get; }
         public string? SelectedAppName { get; }
-    }
-
-    private readonly struct TrendSeriesTotals
-    {
-        public TrendSeriesTotals(
-            List<(DateTime Date, double Value)> local,
-            List<(DateTime Date, double Value)>? display)
-        {
-            Local = local;
-            Display = display;
-        }
-
-        public List<(DateTime Date, double Value)> Local { get; }
-        public List<(DateTime Date, double Value)>? Display { get; }
     }
 
     private readonly struct InputTotals
@@ -2354,11 +2277,7 @@ public class StatsManager : IDisposable
     }
 
     private HistoryAggregateStamp CaptureStampLocked(DateTime today) =>
-        new(
-            _historyRevision,
-            CurrentStats.Date.Date,
-            today.Date,
-            _isSyncEnabledProvider?.Invoke() == true && _displayStatsAggregator != null);
+        new(_historyRevision, CurrentStats.Date.Date, today.Date);
 
     private bool IsStampCurrentLocked(HistoryAggregateStamp stamp) =>
         stamp.Today == DateTime.Today.Date && stamp.Matches(CaptureStampLocked(stamp.Today));
@@ -2380,7 +2299,6 @@ public class StatsManager : IDisposable
     {
         var today = DateTime.Today;
         HistoryAggregateStamp stamp;
-        DisplayStatsAggregator? aggregator;
         T cachedValue = default!;
         bool hit;
         var stableDays = new List<(DateTime Date, DailyStats Stats)>();
@@ -2392,12 +2310,10 @@ public class StatsManager : IDisposable
         {
             stamp = CaptureStampLocked(today);
             hit = TryGetCachedAggregate(cache, key, stamp, out cachedValue);
-            aggregator = stamp.SyncEnabled ? _displayStatsAggregator : null;
             CollectDaysLocked(stamp, (hit ? selectLiveDates : selectDates)(today), stableDays, liveDays);
         }
 
-        // The remote snapshot is captured outside the statistics lock; it is memoised per revision.
-        capture = new HistoryAggregateCapture(stamp, aggregator, GetRemoteSnapshot(stamp), stableDays, liveDays);
+        capture = new HistoryAggregateCapture(stamp, stableDays, liveDays);
         if (hit)
         {
             return cachedValue;
@@ -2436,48 +2352,6 @@ public class StatsManager : IDisposable
     }
 
     /// <summary>
-    /// Remote contributions are captured once per history revision: ordinary counter updates do
-    /// not change them, and every remote change advances <see cref="HistoryRevision"/>.
-    /// </summary>
-    private DisplayRemoteSnapshot GetRemoteSnapshot(HistoryAggregateStamp stamp)
-    {
-        if (!stamp.SyncEnabled)
-        {
-            return DisplayRemoteSnapshot.Empty;
-        }
-
-        DisplayStatsAggregator? aggregator;
-        lock (_lock)
-        {
-            if (_remoteSnapshot != null && _remoteSnapshotRevision == stamp.Revision)
-            {
-                return _remoteSnapshot;
-            }
-
-            aggregator = _displayStatsAggregator;
-        }
-
-        if (aggregator == null)
-        {
-            return DisplayRemoteSnapshot.Empty;
-        }
-
-        var snapshot = aggregator.CaptureSnapshot();
-        lock (_lock)
-        {
-            // Only memoise when the capture still belongs to this revision; otherwise the caller
-            // gets a one-off snapshot and its own aggregate is never cached (stale stamp).
-            if (_historyRevision == stamp.Revision)
-            {
-                _remoteSnapshot = snapshot;
-                _remoteSnapshotRevision = stamp.Revision;
-            }
-        }
-
-        return snapshot;
-    }
-
-    /// <summary>
     /// Dates from <paramref name="startDate"/> to today that belong to the live window. Callers
     /// must hold <see cref="_lock"/> (it reads <see cref="CurrentStats"/>).
     /// </summary>
@@ -2495,7 +2369,7 @@ public class StatsManager : IDisposable
     }
 
     /// <summary>Live subset of the "All" key/app date sets: archived days from the statistics day on.</summary>
-    private List<DateTime> SelectLiveHistoryKeyDates(DateTime today, bool includeRemoteDays)
+    private List<DateTime> SelectLiveHistoryKeyDates(DateTime today)
     {
         var statisticsDay = CurrentStats.Date.Date;
         var dates = new List<DateTime>();
@@ -2510,24 +2384,6 @@ public class StatsManager : IDisposable
         if (today >= statisticsDay && !dates.Contains(today))
         {
             dates.Add(today);
-        }
-
-        if (includeRemoteDays && _isSyncEnabledProvider?.Invoke() == true && _displayStatsAggregator != null)
-        {
-            // Reuse the per-revision snapshot's day list on the hot path instead of walking the
-            // remote cache again; only the memo lookup itself touches the cache.
-            IEnumerable<DateTime> remoteDays =
-                _remoteSnapshot != null && _remoteSnapshotRevision == _historyRevision
-                    ? _remoteSnapshot.Days
-                    : _displayStatsAggregator.GetRemoteDays();
-
-            foreach (var remoteDay in remoteDays)
-            {
-                if (remoteDay <= today && remoteDay >= statisticsDay && !dates.Contains(remoteDay))
-                {
-                    dates.Add(remoteDay);
-                }
-            }
         }
 
         dates.Sort();
@@ -2608,12 +2464,10 @@ public class StatsManager : IDisposable
     private DateTime GetHeatmapStartLocked(DateTime today)
     {
         var statisticsDay = CurrentStats.Date.Date;
-        var syncEnabled = _isSyncEnabledProvider?.Invoke() == true && _displayStatsAggregator != null;
         if (_heatmapStartValid &&
             _heatmapStartRevision == _historyRevision &&
             _heatmapStartToday == today.Date &&
-            _heatmapStartStatisticsDay == statisticsDay &&
-            _heatmapStartSyncEnabled == syncEnabled)
+            _heatmapStartStatisticsDay == statisticsDay)
         {
             return _heatmapStart;
         }
@@ -2628,30 +2482,13 @@ public class StatsManager : IDisposable
             }
         }
 
-        if (syncEnabled)
-        {
-            foreach (var candidate in _displayStatsAggregator!.GetRemoteDays())
-            {
-                if (candidate <= today && candidate < start)
-                {
-                    start = candidate;
-                }
-            }
-        }
-
         _heatmapStart = start;
         _heatmapStartRevision = _historyRevision;
         _heatmapStartToday = today.Date;
         _heatmapStartStatisticsDay = statisticsDay;
-        _heatmapStartSyncEnabled = syncEnabled;
         _heatmapStartValid = true;
         return start;
     }
-
-    private static DailyStats ResolveDay(HistoryAggregateCapture capture, (DateTime Date, DailyStats Stats) day) =>
-        capture.Aggregator != null
-            ? capture.Aggregator.Aggregate(day.Date, day.Stats, capture.Remote)
-            : day.Stats;
 
     private static bool TryGetCachedAggregate<T>(
         HistoryAggregateEntry<T>? entry,
@@ -2727,16 +2564,12 @@ public class StatsManager : IDisposable
 
     public sealed class HistoryTrendSeries
     {
-        public HistoryTrendSeries(
-            List<(DateTime Date, double Value)> display,
-            List<(DateTime Date, double Value)>? local)
+        public HistoryTrendSeries(List<(DateTime Date, double Value)> display)
         {
             Display = display;
-            Local = local;
         }
 
         public List<(DateTime Date, double Value)> Display { get; }
-        public List<(DateTime Date, double Value)>? Local { get; }
     }
 
     public List<(DateTime Date, double Value)> GetHistorySeries(HistoryRange range, HistoryMetric metric)
@@ -2756,43 +2589,21 @@ public class StatsManager : IDisposable
             capture => AggregateTrendTotals(capture, metric),
             out var capture);
 
-        var localSeries = new List<(DateTime Date, double Value)>(stable.Local);
-        var displaySeries = stable.Display != null
-            ? new List<(DateTime Date, double Value)>(stable.Display)
-            : null;
+        var series = new List<(DateTime Date, double Value)>(stable);
 
         foreach (var day in capture.LiveDays)
         {
-            localSeries.Add((day.Date, GetMetricValue(metric, day.Stats)));
-            if (displaySeries != null)
-            {
-                displaySeries.Add((day.Date, GetMetricValue(metric, ResolveDay(capture, day))));
-            }
+            series.Add((day.Date, GetMetricValue(metric, day.Stats)));
         }
 
-        return new HistoryTrendSeries(displaySeries ?? localSeries, localSeries);
+        return new HistoryTrendSeries(series);
     }
 
-    private TrendSeriesTotals AggregateTrendTotals(HistoryAggregateCapture capture, HistoryMetric metric)
+    private List<(DateTime Date, double Value)> AggregateTrendTotals(HistoryAggregateCapture capture, HistoryMetric metric)
     {
-        var local = capture.StableDays
+        return capture.StableDays
             .Select(day => (day.Date, GetMetricValue(metric, day.Stats)))
             .ToList();
-
-        var hasRemoteDays = capture.Aggregator != null &&
-                            capture.Stamp.SyncEnabled &&
-                            capture.Remote.Days.Count > 0;
-
-        if (metric is HistoryMetric.MouseDistance or HistoryMetric.ScrollDistance || !hasRemoteDays)
-        {
-            return new TrendSeriesTotals(local, null);
-        }
-
-        var display = capture.StableDays
-            .Select(day => (day.Date, GetMetricValue(metric, ResolveDay(capture, day))))
-            .ToList();
-
-        return new TrendSeriesTotals(local, display);
     }
 
     public (
@@ -2818,7 +2629,7 @@ public class StatsManager : IDisposable
         var totals = stable;
         foreach (var day in capture.LiveDays)
         {
-            totals = AddDayToInputTotals(totals, ResolveDay(capture, day));
+            totals = AddDayToInputTotals(totals, day.Stats);
         }
 
         return (
@@ -2836,7 +2647,7 @@ public class StatsManager : IDisposable
         var totals = new InputTotals(0, 0, 0, 0, 0, 0.0, 0.0);
         foreach (var day in capture.StableDays)
         {
-            totals = AddDayToInputTotals(totals, ResolveDay(capture, day));
+            totals = AddDayToInputTotals(totals, day.Stats);
         }
 
         return totals;
@@ -2870,7 +2681,7 @@ public class StatsManager : IDisposable
             range,
             today => GetDatesInKeyHistoryRange(range, today),
             today => range == KeyHistoryRange.All
-                ? SelectLiveHistoryKeyDates(today, includeRemoteDays: true)
+                ? SelectLiveHistoryKeyDates(today)
                 : LiveDatesFrom(KeyHistoryRangeStart(range, today), today),
             AggregateKeyHistoryTotals,
             out var capture);
@@ -2878,7 +2689,7 @@ public class StatsManager : IDisposable
         var totals = new Dictionary<string, int>(stable, StringComparer.Ordinal);
         foreach (var day in capture.LiveDays)
         {
-            MergeKeyCounts(ResolveDay(capture, day).KeyPressCounts, totals);
+            MergeKeyCounts(day.Stats.KeyPressCounts, totals);
         }
 
         var sorted = totals
@@ -2900,7 +2711,7 @@ public class StatsManager : IDisposable
         var totals = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var day in capture.StableDays)
         {
-            MergeKeyCounts(ResolveDay(capture, day).KeyPressCounts, totals);
+            MergeKeyCounts(day.Stats.KeyPressCounts, totals);
         }
 
         return totals;
@@ -2916,9 +2727,6 @@ public class StatsManager : IDisposable
             MouseTotalsRange.All => History.Values
                 .Select(stats => stats.Date.Date)
                 .Append(CurrentStats.Date.Date)
-                .Concat(_displayStatsAggregator != null && _isSyncEnabledProvider?.Invoke() == true
-                    ? _displayStatsAggregator.GetRemoteDays()
-                    : Array.Empty<DateTime>())
                 .Where(date => date <= today)
                 .DefaultIfEmpty(today)
                 .Min(),
@@ -2970,10 +2778,6 @@ public class StatsManager : IDisposable
                 .Where(x => x <= today)
                 .ToHashSet();
             dates.Add(today);
-            if (_displayStatsAggregator != null && _isSyncEnabledProvider?.Invoke() == true)
-            {
-                dates.UnionWith(_displayStatsAggregator.GetRemoteDays().Where(date => date <= today));
-            }
             return dates.OrderBy(x => x).ToList();
         }
 

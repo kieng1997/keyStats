@@ -1,0 +1,33 @@
+name: Windows Tests
+
+on:
+  pull_request:
+    paths:
+      - 'KeyStats.Windows/**'
+      - '.github/workflows/windows-tests.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'KeyStats.Windows/**'
+      - '.github/workflows/windows-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: .NET Framework tests
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Run Windows tests
+        run: dotnet test KeyStats.Windows/KeyStats.Tests/KeyStats.Tests.csproj --configuration Release --verbosity normal

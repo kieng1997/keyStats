@@ -51,7 +51,7 @@ KeyStats 常驻系统托盘，统计按键次数、鼠标点击次数、鼠标�
 
 - **系统要求**：Windows 10（1903+）或 Windows 11。上述系统已预装 .NET Framework 4.8，通常无需额外安装；更旧系统可升级系统或[手动安装 .NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48)。
 - **安装**：从[当前 Fork 的 Releases](https://github.com/kieng1997/keyStats/releases)下载构建包，解压后运行 `KeyStats.exe`。首次启动时 Windows 可能显示安全提示，确认后运行即可。
-- **日常使用**：左键单击托盘图标打开统计面板；右键菜单可打开设置、按键历史、悬浮统计或退出。设置中可调整语言、通知阈值、鼠标/滚轮校准、悬浮统计以及数据导入导出和同步。
+- **日常使用**：左键单击托盘图标打开统计面板；右键菜单可打开设置、按键历史、悬浮统计或退出。设置中可调整语言、通知阈值、鼠标/滚轮校准、悬浮统计以及数据导入导出。
 - **数据切换**：统计在本地午夜自动切换到新的一天，历史数据保留。
 
 本文仅介绍当前 Fork 的 Windows 版本；上游 Scoop 或第三方移植版不属于本仓库的发布渠道。
@@ -80,30 +80,24 @@ KeyStats **不会保存**输入的文字内容、按键顺序、鼠标光标与�
 └── settings.json      用户设置
 ```
 
-KeyStats 不包含使用分析、遥测 SDK 或使用行为上报，也不会为使用分析收集或发送页面浏览、功能点击、随机安装 ID 或系统环境信息。本地聚合统计与设置照常保存在本机；可选端到端加密同步和手动检查更新仍有各自用途所需的网络通信。
-
-### 可选同步
-
-多设备同步默认关闭，只有主动配对并启用后才会联网上传。同步内容仅包括支持的按键/组合键次数和鼠标点击次数；鼠标移动距离、滚动距离和分应用统计不会同步。数据在本机加密后上传，服务端只保存 HMAC 和密文，无法读取明文统计、按键名称或本地日期。
-
-参与同步需要设备配对或恢复密钥。具体规则见[同步协议说明](./contracts/sync/v1/README.md)和[同步服务端说明](./services/sync-worker/README.md)。
+KeyStats 不包含使用分析、遥测 SDK 或使用行为上报，也不会为使用分析收集或发送页面浏览、功能点击、随机安装 ID 或系统环境信息。本地聚合统计与设置照常保存在本机，应用除手动检查更新外不联网。
 
 ## 维护与开发
 
-前置条件：Windows 与 .NET SDK（CI 使用 8.0.x 构建 `net48`）；同步服务端需要 Node.js 22。
+前置条件：Windows 与 .NET SDK（CI 使用 8.0.x 构建 `net48`）。
 
 ```bash
 cd KeyStats.Windows
 
 dotnet build KeyStats/KeyStats.csproj -c Debug
 dotnet build KeyStats/KeyStats.csproj -c Release
-dotnet test KeyStats.Sync.Tests/KeyStats.Sync.Tests.csproj
+dotnet test KeyStats.Tests/KeyStats.Tests.csproj
 ```
 
-测试覆盖同步协议、加密向量、调度、批处理与统计持久化命令；UI 部分仍为手动验证。也可用 Visual Studio 打开 `KeyStats.sln` 构建并按 F5 运行。
+测试覆盖统计聚合与持久化、输入监控、开机启动与设置迁移；UI 部分仍为手动验证。也可用 Visual Studio 打开 `KeyStats.sln` 构建并按 F5 运行。
 
 <details>
-<summary>打包与同步服务配置</summary>
+<summary>打包</summary>
 
 打包命令如下，输出位于 `publish/`，ZIP 位于 `dist/KeyStats-Windows-<版本>.zip`：
 
@@ -113,26 +107,12 @@ powershell -ExecutionPolicy Bypass -File ./build.ps1 -Configuration Release
 
 打包默认使用仓库中版本号最大的 `v*` 标签，显式传入的 `-Version` 优先。双击 `一键打包win.bat` 会自动请求管理员权限；`build.bat` 是保留的旧版批处理入口。
 
-同步服务地址在构建时写入程序集：
-
-```bash
-# 打包脚本参数
-powershell -ExecutionPolicy Bypass -File ./build.ps1 -Configuration Release -SyncServiceBaseUrl https://your-worker.workers.dev
-
-# 或直接构建
-dotnet build KeyStats/KeyStats.csproj -c Release /p:SyncServiceBaseUrl=https://your-worker.workers.dev
-```
-
-Debug 构建默认使用 staging 地址；Release 构建未提供 `SyncServiceBaseUrl` 时为空，此时同步网络功能不可用。请勿将 staging 地址用于正式发布。
-
 </details>
 
 <details>
 <summary>目录结构</summary>
 
-- `KeyStats.Windows/`：Windows 托盘应用（WPF，.NET Framework 4.8）及同步测试。
-- `contracts/sync/v1/`：E2EE 同步协议（JSON Schema、OpenAPI、fixtures）。
-- `services/sync-worker/`：E2EE 同步的 Cloudflare Worker 服务端。
+- `KeyStats.Windows/`：Windows 托盘应用（WPF，.NET Framework 4.8）及其测试。
 - `scripts/`：发布与 Scoop 发布脚本。
 
 Windows 应用源码位于 `KeyStats.Windows/KeyStats/`，按 `App.xaml(.cs)`、`Services/`、`ViewModels/`、`Views/`、`Models/` 和 `Helpers/` 组织。更多技术细节见 [`CLAUDE.md`](./CLAUDE.md)。
