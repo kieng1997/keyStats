@@ -26,6 +26,8 @@ internal sealed class ScheduledBackupService : IDisposable
     private Timer? _timer;
     private bool _disposed;
 
+    internal string BackupDirectory => _backupDirectory;
+
     internal ScheduledBackupService(
         string dataFolder,
         Func<byte[]> exportSnapshot,
