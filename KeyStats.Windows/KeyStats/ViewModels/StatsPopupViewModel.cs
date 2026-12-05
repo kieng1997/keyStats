@@ -45,7 +45,7 @@ public class StatsPopupViewModel : ViewModelBase
     private bool _needsRefresh;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly BackgroundStatsRefresher<PopupRefreshResult> _refresher;
-    private HistoryQuery _query = HistoryQuery.FromSelection(1, 0, 3);
+    private HistoryQuery _query = null!;
     private int _fullRequestStamp;
     private int _fullAppliedStamp;
     private string _keyPresses = "0";
@@ -187,8 +187,15 @@ public class StatsPopupViewModel : ViewModelBase
         get => _selectedRangeIndex;
         set
         {
+            if (value is < 0 or > 3)
+            {
+                return;
+            }
+
             if (SetProperty(ref _selectedRangeIndex, value))
             {
+                StatsManager.Instance.Settings.PopupHistoryRangeIndex = value;
+                StatsManager.Instance.SaveSettings();
                 UpdateQuery();
                 RequestRefresh(conditionsChanged: true);
             }
@@ -200,8 +207,15 @@ public class StatsPopupViewModel : ViewModelBase
         get => _selectedMouseTotalsRangeIndex;
         set
         {
+            if (value is < 0 or > 3)
+            {
+                return;
+            }
+
             if (SetProperty(ref _selectedMouseTotalsRangeIndex, value))
             {
+                StatsManager.Instance.Settings.PopupMouseTotalsRangeIndex = value;
+                StatsManager.Instance.SaveSettings();
                 UpdateQuery();
                 RequestRefresh(conditionsChanged: true);
             }
@@ -213,8 +227,15 @@ public class StatsPopupViewModel : ViewModelBase
         get => _selectedMetricIndex;
         set
         {
+            if (value is < 0 or > 3)
+            {
+                return;
+            }
+
             if (SetProperty(ref _selectedMetricIndex, value))
             {
+                StatsManager.Instance.Settings.PopupHistoryMetricIndex = value;
+                StatsManager.Instance.SaveSettings();
                 UpdateQuery();
                 RequestRefresh(conditionsChanged: true);
             }
@@ -226,8 +247,15 @@ public class StatsPopupViewModel : ViewModelBase
         get => _selectedChartStyleIndex;
         set
         {
+            if (value is < 0 or > 1)
+            {
+                return;
+            }
+
             if (SetProperty(ref _selectedChartStyleIndex, value))
             {
+                StatsManager.Instance.Settings.PopupHistoryChartStyleIndex = value;
+                StatsManager.Instance.SaveSettings();
                 UpdateQuery();
                 RequestRefresh(conditionsChanged: true);
             }
@@ -304,6 +332,14 @@ public class StatsPopupViewModel : ViewModelBase
 
     public StatsPopupViewModel()
     {
+        var settings = StatsManager.Instance.Settings;
+        _selectedRangeIndex = settings.PopupHistoryRangeIndex;
+        _selectedMouseTotalsRangeIndex = settings.PopupMouseTotalsRangeIndex;
+        _selectedMetricIndex = settings.PopupHistoryMetricIndex;
+        _selectedChartStyleIndex = settings.PopupHistoryChartStyleIndex;
+        _query = HistoryQuery.FromSelection(
+            _selectedRangeIndex, _selectedMetricIndex, _selectedMouseTotalsRangeIndex);
+
         QuitCommand = new RelayCommand(Quit);
 
         _refresher = new BackgroundStatsRefresher<PopupRefreshResult>(
