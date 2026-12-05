@@ -15,6 +15,10 @@ public class AppSettings
     public const int MaximumFloatingStatsFontSize = 22;
     public const int DefaultBackupIntervalDays = 1;
     public const int DefaultBackupRetentionDays = 7;
+    public const int DefaultPopupMouseTotalsRangeIndex = 3;
+    public const int DefaultPopupHistoryRangeIndex = 1;
+    public const int DefaultPopupHistoryMetricIndex = 0;
+    public const int DefaultPopupHistoryChartStyleIndex = 0;
     public const string HeatmapColorSchemeDefault = "default";
     public const string HeatmapColorSchemeWarm = "warm";
     public const string HeatmapColorSchemeSpectrum = "spectrum";
@@ -30,6 +34,10 @@ public class AppSettings
     private string _themePreference = ThemeSystem;
     private int _backupIntervalDays = DefaultBackupIntervalDays;
     private int _backupRetentionDays = DefaultBackupRetentionDays;
+    private int _popupMouseTotalsRangeIndex = DefaultPopupMouseTotalsRangeIndex;
+    private int _popupHistoryRangeIndex = DefaultPopupHistoryRangeIndex;
+    private int _popupHistoryMetricIndex = DefaultPopupHistoryMetricIndex;
+    private int _popupHistoryChartStyleIndex = DefaultPopupHistoryChartStyleIndex;
 
     [JsonPropertyName("notificationsEnabled")]
     public bool NotificationsEnabled { get; set; }
@@ -74,6 +82,34 @@ public class AppSettings
 
     [JsonPropertyName("keyHistorySelectedRangeIndex")]
     public int KeyHistorySelectedRangeIndex { get; set; } = 1;
+
+    [JsonPropertyName("popupMouseTotalsRangeIndex")]
+    public int PopupMouseTotalsRangeIndex
+    {
+        get => _popupMouseTotalsRangeIndex;
+        set => _popupMouseTotalsRangeIndex = value is >= 0 and <= 3 ? value : DefaultPopupMouseTotalsRangeIndex;
+    }
+
+    [JsonPropertyName("popupHistoryRangeIndex")]
+    public int PopupHistoryRangeIndex
+    {
+        get => _popupHistoryRangeIndex;
+        set => _popupHistoryRangeIndex = value is >= 0 and <= 3 ? value : DefaultPopupHistoryRangeIndex;
+    }
+
+    [JsonPropertyName("popupHistoryMetricIndex")]
+    public int PopupHistoryMetricIndex
+    {
+        get => _popupHistoryMetricIndex;
+        set => _popupHistoryMetricIndex = value is >= 0 and <= 3 ? value : DefaultPopupHistoryMetricIndex;
+    }
+
+    [JsonPropertyName("popupHistoryChartStyleIndex")]
+    public int PopupHistoryChartStyleIndex
+    {
+        get => _popupHistoryChartStyleIndex;
+        set => _popupHistoryChartStyleIndex = value is 0 or 1 ? value : DefaultPopupHistoryChartStyleIndex;
+    }
 
     [JsonPropertyName("mainWindowLeft")]
     public double? MainWindowLeft { get; set; }

@@ -33,6 +33,8 @@ namespace KeyStats.Views
                 Console.WriteLine("PASS: icon lookup does not block the popup UI thread");
                 RunPeakProjection();
                 Console.WriteLine("PASS: today peaks exclude historical text and expose historical peaks separately");
+                RunSelectionPersistence();
+                Console.WriteLine("PASS: popup selection indexes persist and apply on construction");
                 Console.WriteLine("PASS: popup app-list projection");
                 return 0;
             }
@@ -84,6 +86,57 @@ namespace KeyStats.Views
                     Check(peaks.PeakCPS == "8", $"PeakCPS was '{peaks.PeakCPS}', expected '8'");
                     Check(peaks.HistoricalPeakKPS == "25", $"HistoricalPeakKPS was '{peaks.HistoricalPeakKPS}', expected '25'");
                     Check(peaks.HistoricalPeakCPS == "15", $"HistoricalPeakCPS was '{peaks.HistoricalPeakCPS}', expected '15'");
+                });
+        }
+
+        private static void RunSelectionPersistence()
+        {
+            AppSettings settings = new();
+            RunWithViewModel(
+                BuildSource(),
+                blockFirstLookup: false,
+                missingIconFor: "gamma",
+                whileLookupBlocked: null,
+                beforeConstruction: () => StatsManager.ResetSettings(settings),
+                assertViewModel: (dispatcher, viewModel) =>
+                {
+                    var defaults = dispatcher.Invoke(() => (
+                        MouseTotalsRange: viewModel.SelectedMouseTotalsRangeIndex,
+                        HistoryRange: viewModel.SelectedRangeIndex,
+                        Metric: viewModel.SelectedMetricIndex,
+                        ChartStyle: viewModel.SelectedChartStyleIndex));
+                    Check(defaults == (MouseTotalsRange: 3, HistoryRange: 1, Metric: 0, ChartStyle: 0),
+                        $"default selection was {defaults}, expected (3, 1, 0, 0)");
+
+                    dispatcher.Invoke(() =>
+                    {
+                        viewModel.SelectedMouseTotalsRangeIndex = 2;
+                        viewModel.SelectedRangeIndex = 3;
+                        viewModel.SelectedMetricIndex = 2;
+                        viewModel.SelectedChartStyleIndex = 1;
+                    });
+                    Check(settings.PopupMouseTotalsRangeIndex == 2, "mouse totals range was not persisted");
+                    Check(settings.PopupHistoryRangeIndex == 3, "history range was not persisted");
+                    Check(settings.PopupHistoryMetricIndex == 2, "history metric was not persisted");
+                    Check(settings.PopupHistoryChartStyleIndex == 1, "chart style was not persisted");
+                    Check(StatsManager.Instance.Saves > 0, "selection changes did not save settings");
+                });
+
+            RunWithViewModel(
+                BuildSource(),
+                blockFirstLookup: false,
+                missingIconFor: "gamma",
+                whileLookupBlocked: null,
+                beforeConstruction: () => StatsManager.ResetSettings(settings),
+                assertViewModel: (dispatcher, viewModel) =>
+                {
+                    var restored = dispatcher.Invoke(() => (
+                        MouseTotalsRange: viewModel.SelectedMouseTotalsRangeIndex,
+                        HistoryRange: viewModel.SelectedRangeIndex,
+                        Metric: viewModel.SelectedMetricIndex,
+                        ChartStyle: viewModel.SelectedChartStyleIndex));
+                    Check(restored == (MouseTotalsRange: 2, HistoryRange: 3, Metric: 2, ChartStyle: 1),
+                        $"saved selection was {restored}, expected (2, 3, 2, 1)");
                 });
         }
 
@@ -141,7 +194,19 @@ namespace KeyStats.Views
             Action<Dispatcher>? whileLookupBlocked,
             Action<Dispatcher, StatsPopupViewModel> assertViewModel)
         {
+            RunWithViewModel(source, blockFirstLookup, missingIconFor, whileLookupBlocked, null, assertViewModel);
+        }
+
+        private static void RunWithViewModel(
+            DailyStatsStatsSource source,
+            bool blockFirstLookup,
+            string missingIconFor,
+            Action<Dispatcher>? whileLookupBlocked,
+            Action? beforeConstruction,
+            Action<Dispatcher, StatsPopupViewModel> assertViewModel)
+        {
             StatsManager.Source = source;
+            beforeConstruction?.Invoke();
             AppIconStub.Reset();
             AppIconStub.BlockFirstLookup = blockFirstLookup;
             // The named app has no resolvable icon: its row must still show complete text.
@@ -241,8 +306,7 @@ namespace KeyStats.Views
                 Today = today,
                 Apps = apps,
                 History = new StatsManager.HistoryTrendSeries(
-                    new List<(DateTime, double)> { (new DateTime(2026, 10, 30), 754) },
-                    null),
+                    new List<(DateTime, double)> { (new DateTime(2026, 10, 30), 754) }),
                 KeyBreakdown = new List<(string, int)> { ("A", 700), ("B", 54) }
             };
         }

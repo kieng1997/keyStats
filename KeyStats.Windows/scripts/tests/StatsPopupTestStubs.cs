@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Media;
 // External-boundary stand-ins for the isolated StatsPopupViewModel test. These replace the pieces that
 // cannot run outside the real application: the StatsManager singleton (reads and writes the user's
@@ -17,27 +18,37 @@ namespace KeyStats.Services
 
         public sealed class HistoryTrendSeries
         {
-            public HistoryTrendSeries(
-                List<(DateTime Date, double Value)> display,
-                List<(DateTime Date, double Value)>? local)
+            public HistoryTrendSeries(List<(DateTime Date, double Value)> display)
             {
                 Display = display;
-                Local = local;
             }
 
             public List<(DateTime Date, double Value)> Display { get; }
-            public List<(DateTime Date, double Value)>? Local { get; }
         }
 
         private static StatsManager? _instance;
         public static StatsManager Instance => _instance ??= new StatsManager();
 
-        /// <summary>Statistics handed to the popup; replaced by the test before each run.</summary>
+        /// <summary>Statistics and settings handed to the popup; replaced by the test before each run.</summary>
         public static DailyStatsStatsSource Source { get; set; } = new();
 
         public event Action<StatsUpdateKind>? StatsChanged;
 
         public long HistoryRevision => 0;
+
+        public Models.AppSettings Settings { get; private set; } = new();
+
+        public int Saves { get; private set; }
+
+        public void SaveSettings() => Saves++;
+
+        public static void ResetSettings(Models.AppSettings settings) => Instance.Reset(settings);
+
+        private void Reset(Models.AppSettings settings)
+        {
+            Settings = settings;
+            Saves = 0;
+        }
 
         public Models.DailyStats GetCurrentStatsCopy() => Source.Today;
 
@@ -93,7 +104,7 @@ namespace KeyStats.Services
         public Models.DailyStats Today { get; set; } = new Models.DailyStats();
         public (double PeakKPS, double PeakCPS) Peaks { get; set; }
         public StatsManager.HistoryTrendSeries History { get; set; } =
-            new(new List<(DateTime, double)>(), null);
+            new(new List<(DateTime, double)>());
         public (
             int LeftClicks,
             int MiddleClicks,
