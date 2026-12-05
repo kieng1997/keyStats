@@ -79,7 +79,6 @@ public class StatsPopupViewModel : ViewModelBase
     private string _historyScrollDistance = "0 px";
     private string _historyScrollRevolutions = "0";
     private ObservableCollection<ChartDataPoint> _chartData = new();
-    private ObservableCollection<ChartDataPoint>? _localChartData;
 
     public string KeyPresses
     {
@@ -301,12 +300,6 @@ public class StatsPopupViewModel : ViewModelBase
         set => SetProperty(ref _chartData, value);
     }
 
-    public ObservableCollection<ChartDataPoint>? LocalChartData
-    {
-        get => _localChartData;
-        set => SetProperty(ref _localChartData, value);
-    }
-
     public ICommand QuitCommand { get; }
 
     public StatsPopupViewModel()
@@ -522,10 +515,6 @@ public class StatsPopupViewModel : ViewModelBase
 
         ChartData = new ObservableCollection<ChartDataPoint>(
             trendSeries.Display.Select(point => new ChartDataPoint { Date = point.Date, Value = point.Value }));
-        LocalChartData = trendSeries.Local == null
-            ? null
-            : new ObservableCollection<ChartDataPoint>(
-                trendSeries.Local.Select(point => new ChartDataPoint { Date = point.Date, Value = point.Value }));
 
         var total = trendSeries.Display.Sum(x => x.Value);
         var formatted = manager.FormatHistoryValue(result.Metric, total);
@@ -617,7 +606,7 @@ public class StatsPopupViewModel : ViewModelBase
         public DailyStats Today { get; set; } = new();
         public (double PeakKPS, double PeakCPS) HistoricalPeaks { get; set; }
         public StatsManager.HistoryTrendSeries History { get; set; } =
-            new(new List<(DateTime Date, double Value)>(), null);
+            new(new List<(DateTime Date, double Value)>());
         public (
             int LeftClicks,
             int MiddleClicks,

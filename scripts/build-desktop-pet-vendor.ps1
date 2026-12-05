@@ -41,15 +41,11 @@ foreach ($required in @($CoreJs, $CoreLicense, $CoreRedistributable, $FrameworkL
 }
 
 if ([string]::IsNullOrWhiteSpace($Esbuild)) {
-    $candidate = Join-Path $RepoDir "services\sync-worker\node_modules\.bin\esbuild.cmd"
-    if (Test-Path $candidate) { $Esbuild = $candidate }
-    else {
-        $resolved = Get-Command esbuild -ErrorAction SilentlyContinue
-        if ($resolved) { $Esbuild = $resolved.Source }
-    }
+    $resolved = Get-Command esbuild -ErrorAction SilentlyContinue
+    if ($resolved) { $Esbuild = $resolved.Source }
 }
 if ([string]::IsNullOrWhiteSpace($Esbuild) -or -not (Test-Path $Esbuild)) {
-    throw "esbuild not found. Pass -Esbuild <path> (available in services/sync-worker/node_modules/.bin)."
+    throw "esbuild not found. Pass -Esbuild <path>."
 }
 
 New-Item -ItemType Directory -Force -Path $VendorDir | Out-Null

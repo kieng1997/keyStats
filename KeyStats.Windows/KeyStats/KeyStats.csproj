@@ -26,8 +26,6 @@
     <Product>KeyStats</Product>
     <Description>Keyboard and mouse statistics tracker for Windows</Description>
     <LangVersion>10.0</LangVersion>
-    <SyncServiceBaseUrl Condition="'$(SyncServiceBaseUrl)' == '' and '$(Configuration)' == 'Debug'">https://keystats-sync-staging.istiancz.workers.dev</SyncServiceBaseUrl>
-    <SyncServiceBaseUrl Condition="'$(SyncServiceBaseUrl)' == ''"></SyncServiceBaseUrl>
   </PropertyGroup>
 
   <ItemGroup>
@@ -36,17 +34,12 @@
     <!-- System.Text.Json 需要单独安装包才能在 .NET Framework 4.8 中使用 -->
     <!-- 升级到 8.0.5 以修复 CVE-2024-30105 和 CVE-2024-43485 安全漏洞 -->
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
-    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3719.77" />
   </ItemGroup>
 
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
-      <_Parameter1>KeyStats.Sync.Tests</_Parameter1>
-    </AssemblyAttribute>
-    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
-      <_Parameter1>SyncServiceBaseUrl</_Parameter1>
-      <_Parameter2>$(SyncServiceBaseUrl)</_Parameter2>
+      <_Parameter1>KeyStats.Tests</_Parameter1>
     </AssemblyAttribute>
   </ItemGroup>
   
@@ -54,7 +47,6 @@
   <ItemGroup>
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Net.Http" />
-    <Reference Include="System.Security" />
   </ItemGroup>
 
   <ItemGroup>

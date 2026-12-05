@@ -36,13 +36,10 @@ public partial class App : System.Windows.Application
     private AppStatsWindow? _appStatsWindow;
     private KeyboardHeatmapWindow? _keyboardHeatmapWindow;
     private KeyHistoryWindow? _keyHistoryWindow;
-    private SyncSettingsWindow? _syncSettingsWindow;
     private FloatingStatsWindow? _floatingStatsWindow;
     private MenuItem? _floatingStatsMenuItem;
     private DispatcherTimer? _floatingStatsVisibilityTimer;
     private System.Threading.Mutex? _singleInstanceMutex;
-    private string? _appVersion;
-    private SyncCoordinator? _syncCoordinator;
     private ScheduledBackupService? _scheduledBackupService;
     private long _lastResumeRecoveryTicks;
     private bool _isFloatingStatsHiddenForFullscreen;
@@ -110,17 +107,9 @@ public partial class App : System.Windows.Application
             // Initialize services
             var statsManager = StatsManager.Instance;
             StartupManager.Instance.SyncWithSettings();
-            _appVersion = typeof(App).Assembly.GetName().Version?.ToString() ?? "0.0.0";
-            SyncServiceConfiguration.TryCreateBaseUri(out var syncServiceUri);
             var dataFolder = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "KeyStats");
-            _syncCoordinator = new SyncCoordinator(
-                statsManager,
-                dataFolder,
-                syncServiceUri,
-                _appVersion);
-            _syncCoordinator.Start();
             _scheduledBackupService = new ScheduledBackupService(
                 dataFolder,
                 statsManager.ExportStatsData,
@@ -273,20 +262,6 @@ public partial class App : System.Windows.Application
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();
-    }
-
-    public void ShowSyncSettingsWindow()
-    {
-        if (_syncSettingsWindow != null && _syncSettingsWindow.IsVisible)
-        {
-            _syncSettingsWindow.Activate();
-            return;
-        }
-
-        _syncSettingsWindow = new SyncSettingsWindow();
-        _syncSettingsWindow.Closed += (_, _) => _syncSettingsWindow = null;
-        _syncSettingsWindow.Show();
-        _syncSettingsWindow.Activate();
     }
 
     public void ShowStatsPanel()
@@ -541,11 +516,6 @@ public partial class App : System.Windows.Application
 
         try
         {
-            if (_syncCoordinator?.BlocksImport == true)
-            {
-                throw new InvalidOperationException(KeyStats.Properties.Strings.Error_ImportDisabledWhileSyncing);
-            }
-
             var dialog = new OpenFileDialog
             {
                 Title = KeyStats.Properties.Strings.Dialog_ImportTitle,
@@ -642,8 +612,6 @@ public partial class App : System.Windows.Application
         _floatingStatsWindow?.Close();
         _floatingStatsWindow = null;
         InputMonitorService.Instance.StopMonitoring();
-        _syncCoordinator?.Dispose();
-        _syncCoordinator = null;
         _scheduledBackupService?.Dispose();
         _scheduledBackupService = null;
         StatsManager.Instance.Dispose();
@@ -764,7 +732,6 @@ public partial class App : System.Windows.Application
     /// 获取当前 App 实例
     /// </summary>
     public static App? CurrentApp => Current as App;
-    public SyncCoordinator? SyncCoordinator => _syncCoordinator;
 
     private void RegisterSystemEventHandlers()
     {
@@ -868,8 +835,6 @@ public partial class App : System.Windows.Application
                 Console.WriteLine($"Input monitor resume recovery failed: {ex}");
             }
         });
-
-        _syncCoordinator?.HandleAppResume();
     }
 
     private void OnTrayRecoveryRequested(object? sender, EventArgs e)
