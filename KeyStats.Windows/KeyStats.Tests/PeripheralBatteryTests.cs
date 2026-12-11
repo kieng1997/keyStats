@@ -230,6 +230,22 @@ public sealed class PeripheralBatteryTests
     }
 
     [TestMethod]
+    public void TaskbarSpaceProbe_ComputeLargestGap_ExcludesSecondaryClockArea()
+    {
+        // Secondary monitor bar: [-940 .. 0], Start [-940 .. -892], TrayButton [-892 .. -844], ClockButton [-73 .. 0]
+        var occupied = new List<(int First, int End)>
+        {
+            (-940, -892),
+            (-892, -844),
+            (-73, 0)
+        };
+
+        var gap = TaskbarSpaceProbe.ComputeLargestGap(-940, 0, occupied);
+        Assert.AreEqual(-844, gap.Start);
+        Assert.AreEqual(-73, gap.End);
+    }
+
+    [TestMethod]
     public void NativeOctansDll_LoadsAndReturnsValidJsonWhenPresent()
     {
         var dllPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "octans_core.dll");

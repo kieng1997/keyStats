@@ -314,6 +314,7 @@
   <data name="Battery_RefreshTooltip" xml:space="preserve"><value>重新整理外設電量</value></data>
   <data name="Battery_PinTooltip" xml:space="preserve"><value>釘選到工作列膠囊</value></data>
   <data name="Battery_UnpinTooltip" xml:space="preserve"><value>取消釘選工作列膠囊</value></data>
+  <data name="Battery_DoubleClickRenameHint" xml:space="preserve"><value>雙擊可重新命名</value></data>
   <data name="Battery_EmptyHint" xml:space="preserve"><value>未偵測到支援的無線外設</value></data>
   <data name="Battery_StatusCharging" xml:space="preserve"><value>充電中</value></data>
   <data name="Battery_StatusFull" xml:space="preserve"><value>已充滿</value></data>

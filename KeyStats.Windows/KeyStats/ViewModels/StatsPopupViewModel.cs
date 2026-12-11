@@ -36,10 +36,40 @@ public class ChartDataPoint
     public double Value { get; set; }
 }
 
-public class PeripheralBatteryItem
+public class PeripheralBatteryItem : ViewModelBase
 {
+    private string _name = "";
+    private string _editingName = "";
+    private bool _isEditing;
+
     public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
+
+    public string Name
+    {
+        get => _name;
+        set => SetProperty(ref _name, value);
+    }
+
+    public string EditingName
+    {
+        get => _editingName;
+        set => SetProperty(ref _editingName, value);
+    }
+
+    public bool IsEditing
+    {
+        get => _isEditing;
+        set
+        {
+            if (SetProperty(ref _isEditing, value))
+            {
+                OnPropertyChanged(nameof(IsNotEditing));
+            }
+        }
+    }
+
+    public bool IsNotEditing => !_isEditing;
+
     public string KindGlyph { get; set; } = "\uE964";
     public string ConnectionBadge { get; set; } = "";
     public bool HasConnectionBadge => !string.IsNullOrEmpty(ConnectionBadge);
@@ -671,6 +701,11 @@ public class StatsPopupViewModel : ViewModelBase
         var showSection = settings.PeripheralBatteryEnabled && (service.IsAvailable || devices.Count > 0);
         IsPeripheralBatterySectionVisible = showSection;
 
+        // Preserve inline rename state if the user is actively typing a new alias.
+        var editingItem = PeripheralBatteryItems.FirstOrDefault(x => x.IsEditing);
+        var editingId = editingItem?.Id;
+        var editingDraft = editingItem?.EditingName;
+
         PeripheralBatteryItems.Clear();
         if (showSection)
         {
@@ -702,10 +737,15 @@ public class StatsPopupViewModel : ViewModelBase
                             ? lowBrush
                             : defaultAccent;
 
+                bool keepEditing = editingId != null && string.Equals(editingId, dev.Id, StringComparison.Ordinal);
+                var tip = $"{dev.BuildTooltipText()}\n{KeyStats.Properties.Strings.Battery_DoubleClickRenameHint}";
+
                 PeripheralBatteryItems.Add(new PeripheralBatteryItem
                 {
                     Id = dev.Id,
                     Name = dev.Name,
+                    EditingName = keepEditing ? (editingDraft ?? dev.Name) : dev.Name,
+                    IsEditing = keepEditing,
                     KindGlyph = dev.KindGlyph,
                     ConnectionBadge = dev.ConnectionBadge,
                     BatteryText = dev.DisplayBatteryText,
@@ -716,13 +756,49 @@ public class StatsPopupViewModel : ViewModelBase
                     IsLowBattery = isLow,
                     IsPinned = service.IsDevicePinned(dev.Id),
                     BatteryBrush = accent,
-                    TooltipText = dev.BuildTooltipText()
+                    TooltipText = tip
                 });
             }
         }
 
         HasPeripheralBatteryItems = PeripheralBatteryItems.Count > 0;
         OnPropertyChanged(nameof(IsPeripheralBatteryEmpty));
+    }
+
+    public void BeginRenamePeripheralDevice(PeripheralBatteryItem item)
+    {
+        if (item == null) return;
+        foreach (var other in PeripheralBatteryItems)
+        {
+            if (!ReferenceEquals(other, item) && other.IsEditing)
+            {
+                other.IsEditing = false;
+            }
+        }
+        item.EditingName = item.Name;
+        item.IsEditing = true;
+    }
+
+    public void CommitRenamePeripheralDevice(PeripheralBatteryItem item)
+    {
+        if (item == null || !item.IsEditing) return;
+        var trimmed = (item.EditingName ?? string.Empty).Trim();
+        item.IsEditing = false;
+        if (!string.Equals(trimmed, item.Name, StringComparison.Ordinal))
+        {
+            if (!string.IsNullOrEmpty(trimmed))
+            {
+                item.Name = trimmed;
+            }
+            PeripheralBatteryService.Instance.SetDeviceAlias(item.Id, trimmed);
+        }
+    }
+
+    public void CancelRenamePeripheralDevice(PeripheralBatteryItem item)
+    {
+        if (item == null || !item.IsEditing) return;
+        item.EditingName = item.Name;
+        item.IsEditing = false;
     }
 
     public void Cleanup()

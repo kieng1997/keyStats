@@ -20,17 +20,27 @@ namespace KeyStats.Views;
 /// <summary>
 /// Non-activating layered taskbar capsule strip showing live wireless peripheral battery levels
 /// directly inside the unoccupied taskbar space on the chosen monitor (no extra tray icon).
+/// Mirrors Octans' taskbar-relative Z-order placement so screenshot overlays, Start menu, and
+/// fullscreen windows always stay above or hide the capsules.
 /// </summary>
 public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 {
     private const int GwlExStyle = -20;
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
+    private const int WmMouseActivate = 0x0021;
+    private const int MaNoActivate = 3;
+
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpShowWindow = 0x0040;
     private static readonly IntPtr HwndTopMost = new(-1);
+
+    private const uint EventSystemForeground = 0x0003;
+    private const uint WineventOutOfContext = 0x0000;
+    private const uint WineventSkipOwnProcess = 0x0002;
 
     private const int CapsuleDipWidth = 70;
     private const int CapsuleDipHeight = 26;
@@ -38,10 +48,16 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 
     private readonly ObservableCollection<CapsuleItem> _items = new();
     private readonly DispatcherTimer _maintenanceTimer;
+    private readonly WinEventDelegate _winEventDelegate;
+    private IntPtr _fgHook;
+    private HwndSource? _hwndSource;
+
     private TaskbarPlacementInfo? _lastPlacement;
     private int _probeInFlight;
     private bool _disposed;
     private bool _allowClose;
+    private int _lastX = int.MinValue;
+    private int _lastY = int.MinValue;
 
     public sealed class CapsuleItem
     {
@@ -66,6 +82,16 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         Closing += OnClosing;
         SizeChanged += OnSizeChanged;
 
+        _winEventDelegate = OnForegroundWindowChanged;
+        _fgHook = SetWinEventHook(
+            EventSystemForeground,
+            EventSystemForeground,
+            IntPtr.Zero,
+            _winEventDelegate,
+            0,
+            0,
+            WineventOutOfContext | WineventSkipOwnProcess);
+
         _maintenanceTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(750)
@@ -87,7 +113,36 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         {
             int exStyle = GetWindowLong(hwnd, GwlExStyle);
             SetWindowLong(hwnd, GwlExStyle, exStyle | WsExToolWindow | WsExNoActivate);
+            _hwndSource = HwndSource.FromHwnd(hwnd);
+            _hwndSource?.AddHook(WndProcHook);
         }
+    }
+
+    private IntPtr WndProcHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmMouseActivate)
+        {
+            handled = true;
+            return new IntPtr(MaNoActivate);
+        }
+        return IntPtr.Zero;
+    }
+
+    private void OnForegroundWindowChanged(
+        IntPtr hWinEventHook,
+        uint eventType,
+        IntPtr hwnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime)
+    {
+        if (_disposed || Dispatcher.HasShutdownStarted) return;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_disposed) return;
+            RepositionAndEnsureZOrder();
+        }));
     }
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -174,7 +229,7 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         if (!settings.PeripheralBatteryEnabled || !settings.TaskbarBatteryCapsuleEnabled)
         {
             _items.Clear();
-            Hide();
+            if (IsVisible) Hide();
             return;
         }
 
@@ -182,7 +237,7 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         if (devices.Count == 0)
         {
             _items.Clear();
-            Hide();
+            if (IsVisible) Hide();
             return;
         }
 
@@ -199,16 +254,17 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         if (maxVisible <= 0)
         {
             _items.Clear();
-            Hide();
+            if (IsVisible) Hide();
             return;
         }
 
-        bool isDark = ThemeManager.Instance.IsDarkTheme;
+        // Match the actual Windows taskbar light/dark theme (SystemUsesLightTheme) rather than only app theme.
+        bool isDark = TaskbarSpaceProbe.IsSystemTaskbarDark();
         var bgBrush = new SolidColorBrush(isDark
-            ? Color.FromArgb(0xE8, 0x2B, 0x2B, 0x30)
+            ? Color.FromArgb(0xEB, 0x30, 0x30, 0x35)
             : Color.FromArgb(0xF2, 0xF5, 0xF6, 0xF8));
         var borderBrush = new SolidColorBrush(isDark
-            ? Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF)
+            ? Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)
             : Color.FromArgb(0x1E, 0x00, 0x00, 0x00));
         var defaultTextBrush = new SolidColorBrush(isDark
             ? Color.FromRgb(0xF4, 0xF4, 0xF6)
@@ -279,7 +335,8 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         }
 
         var p = _lastPlacement.Value;
-        if (IsForegroundFullscreenOnMonitor(p.MonitorRect))
+        var selfHwnd = new WindowInteropHelper(this).Handle;
+        if (TaskbarSpaceProbe.IsMonitorCoveredByFullscreen(p.TaskbarHandle, selfHwnd, p.MonitorRect))
         {
             if (IsVisible) Hide();
             return;
@@ -290,11 +347,14 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 
         if (!IsVisible)
         {
-            // Place near the target monitor first so PerMonitorV2 DPI settles quickly.
+            // Show off-activation near target monitor so PerMonitorV2 DPI settles before computing size.
             Left = p.BarRect.Left / targetScale;
             Top = p.BarRect.Top / targetScale;
             Show();
+            selfHwnd = new WindowInteropHelper(this).Handle;
         }
+
+        if (selfHwnd == IntPtr.Zero) return;
 
         UpdateLayout();
         var source = PresentationSource.FromVisual(this);
@@ -322,33 +382,56 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
             yPx = p.BarRect.Top + (p.BarRect.Height - heightPx) / 2;
         }
 
-        if (xPx < p.BarRect.Left + gapPx) xPx = p.BarRect.Left + gapPx;
-        if (yPx < p.BarRect.Top) yPx = p.BarRect.Top;
-
-        var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd != IntPtr.Zero)
+        // Clamp strictly within the detected unoccupied span so capsules never overlap clock or app buttons.
+        if (p.IsVertical)
         {
-            // Position using physical screen pixels so mixed-DPI multi-monitor setups align accurately.
-            SetWindowPos(hwnd, HwndTopMost, xPx, yPx, 0, 0, SwpNoSize | SwpNoActivate | SwpShowWindow);
+            if (yPx < p.SpaceStart + gapPx) yPx = p.SpaceStart + gapPx;
         }
+        else
+        {
+            if (xPx < p.SpaceStart + gapPx) xPx = p.SpaceStart + gapPx;
+            if (yPx < p.BarRect.Top) yPx = p.BarRect.Top;
+        }
+
+        if (xPx != _lastX || yPx != _lastY)
+        {
+            _lastX = xPx;
+            _lastY = yPx;
+            // Move without disturbing Z-order.
+            SetWindowPos(selfHwnd, IntPtr.Zero, xPx, yPx, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+        }
+
+        EnsureAboveTaskbar(selfHwnd, p.TaskbarHandle);
     }
 
-    private bool IsForegroundFullscreenOnMonitor(TaskbarRect monitorRect)
+    /// <summary>
+    /// Mirrors Octans' EnsureAboveTaskbar: only adjusts Z-order when the capsule fell behind the
+    /// taskbar, and inserts immediately above the taskbar rather than forcing global HWND_TOPMOST
+    /// over screenshot overlays, Start menu, or context menus.
+    /// </summary>
+    private static void EnsureAboveTaskbar(IntPtr selfHwnd, IntPtr barHwnd)
     {
-        if (!FullscreenWindowDetector.IsForegroundWindowFullscreen())
+        if (selfHwnd == IntPtr.Zero || barHwnd == IntPtr.Zero) return;
+
+        bool visible = IsWindowVisible(selfHwnd);
+        bool above = TaskbarSpaceProbe.IsWindowAbove(selfHwnd, barHwnd);
+        if (visible && above) return;
+
+        uint flags = SwpShowWindow | SwpNoActivate | SwpNoMove | SwpNoSize;
+        if (above)
         {
-            return false;
+            SetWindowPos(selfHwnd, IntPtr.Zero, 0, 0, 0, 0, flags | SwpNoZOrder);
+        }
+        else
+        {
+            IntPtr insertAfter = TaskbarSpaceProbe.FindInsertAfterTaskbar(barHwnd, selfHwnd);
+            SetWindowPos(selfHwnd, insertAfter, 0, 0, 0, 0, flags);
         }
 
-        var fg = GetForegroundWindow();
-        if (fg == IntPtr.Zero) return false;
-
-        var fgScreen = Forms.Screen.FromHandle(fg);
-        var b = fgScreen.Bounds;
-        return b.Left == monitorRect.Left &&
-               b.Top == monitorRect.Top &&
-               b.Right == monitorRect.Right &&
-               b.Bottom == monitorRect.Bottom;
+        if (!IsWindowVisible(selfHwnd) || !TaskbarSpaceProbe.IsWindowAbove(selfHwnd, barHwnd))
+        {
+            SetWindowPos(selfHwnd, HwndTopMost, 0, 0, 0, 0, flags);
+        }
     }
 
     private void Capsule_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -368,7 +451,6 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         openStatsItem.Click += (_, _) => App.CurrentApp?.ShowStatsPanel();
         menu.Items.Add(openStatsItem);
 
-        // Quick monitor switcher when multiple displays are attached
         if (Forms.Screen.AllScreens.Length > 1)
         {
             var currentMonitor = StatsManager.Instance.Settings.TaskbarBatteryMonitorDeviceName ?? string.Empty;
@@ -417,6 +499,8 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
     {
         if (_disposed) return;
         _lastPlacement = null;
+        _lastX = int.MinValue;
+        _lastY = int.MinValue;
         RebuildItems();
         TriggerAsyncProbe();
         RepositionAndEnsureZOrder();
@@ -430,6 +514,19 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 
         _maintenanceTimer.Stop();
         _maintenanceTimer.Tick -= OnMaintenanceTick;
+
+        if (_fgHook != IntPtr.Zero)
+        {
+            UnhookWinEvent(_fgHook);
+            _fgHook = IntPtr.Zero;
+        }
+
+        if (_hwndSource != null)
+        {
+            _hwndSource.RemoveHook(WndProcHook);
+            _hwndSource = null;
+        }
+
         PeripheralBatteryService.Instance.DevicesChanged -= OnDevicesChanged;
         ThemeManager.Instance.ThemeChanged -= OnThemeChanged;
         SourceInitialized -= OnSourceInitialized;
@@ -445,8 +542,32 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         }
     }
 
+    private delegate void WinEventDelegate(
+        IntPtr hWinEventHook,
+        uint eventType,
+        IntPtr hwnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime);
+
     [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
+    private static extern IntPtr SetWinEventHook(
+        uint eventMin,
+        uint eventMax,
+        IntPtr hmodWinEventProc,
+        WinEventDelegate lpfnWinEventProc,
+        uint idProcess,
+        uint idThread,
+        uint dwFlags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern int GetWindowLong(IntPtr hWnd, int nIndex);

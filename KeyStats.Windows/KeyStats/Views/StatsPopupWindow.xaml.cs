@@ -441,11 +441,12 @@ public partial class StatsPopupWindow : Window
             KeyBreakdownSection,
             ActiveAppsSection,
             HistorySection,
-            MouseTotalsSection
+            MouseTotalsSection,
+            PeripheralBatterySection
         };
         foreach (var section in sections)
         {
-            section.Margin = _isWindowMode ? new Thickness(0) : new Thickness(4);
+            section.Margin = _isWindowMode ? new Thickness(0, 0, 0, 6) : new Thickness(4);
         }
 
         if (!_isWindowMode)
@@ -490,6 +491,7 @@ public partial class StatsPopupWindow : Window
 
         PopupSectionsGrid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
         PopupSectionsGrid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+        PopupSectionsGrid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
 
         System.Windows.Controls.Grid.SetRow(TodaySection, 0);
         System.Windows.Controls.Grid.SetColumn(TodaySection, 0);
@@ -502,6 +504,9 @@ public partial class StatsPopupWindow : Window
         System.Windows.Controls.Grid.SetRow(HistorySection, 1);
         System.Windows.Controls.Grid.SetColumn(HistorySection, 1);
         System.Windows.Controls.Grid.SetColumnSpan(HistorySection, 2);
+        System.Windows.Controls.Grid.SetRow(PeripheralBatterySection, 2);
+        System.Windows.Controls.Grid.SetColumn(PeripheralBatterySection, 0);
+        System.Windows.Controls.Grid.SetColumnSpan(PeripheralBatterySection, 3);
 
         foreach (var section in sections)
         {
@@ -643,6 +648,60 @@ public partial class StatsPopupWindow : Window
     public void PrepareForExit()
     {
         _allowClose = true;
+    }
+
+    private void BatteryCard_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2 &&
+            sender is System.Windows.FrameworkElement elem &&
+            elem.DataContext is PeripheralBatteryItem item)
+        {
+            _viewModel.BeginRenamePeripheralDevice(item);
+            e.Handled = true;
+        }
+    }
+
+    private void BatteryRenameBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.TextBox box && box.IsVisible)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                box.Focus();
+                System.Windows.Input.Keyboard.Focus(box);
+                box.SelectAll();
+            }), DispatcherPriority.Input);
+        }
+    }
+
+    private void BatteryRenameBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.TextBox box ||
+            box.DataContext is not PeripheralBatteryItem item)
+        {
+            return;
+        }
+
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            _viewModel.CommitRenamePeripheralDevice(item);
+            e.Handled = true;
+        }
+        else if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            _viewModel.CancelRenamePeripheralDevice(item);
+            e.Handled = true;
+        }
+    }
+
+    private void BatteryRenameBox_LostKeyboardFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.TextBox box &&
+            box.DataContext is PeripheralBatteryItem item &&
+            item.IsEditing)
+        {
+            _viewModel.CommitRenamePeripheralDevice(item);
+        }
     }
 
     private void RestoreWindowModeBounds()

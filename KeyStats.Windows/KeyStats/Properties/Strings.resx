@@ -314,6 +314,7 @@
   <data name="Battery_RefreshTooltip" xml:space="preserve"><value>Refresh peripheral battery levels</value></data>
   <data name="Battery_PinTooltip" xml:space="preserve"><value>Pin to taskbar capsule</value></data>
   <data name="Battery_UnpinTooltip" xml:space="preserve"><value>Unpin from taskbar capsule</value></data>
+  <data name="Battery_DoubleClickRenameHint" xml:space="preserve"><value>Double-click to rename</value></data>
   <data name="Battery_EmptyHint" xml:space="preserve"><value>No supported wireless peripherals detected</value></data>
   <data name="Battery_StatusCharging" xml:space="preserve"><value>Charging</value></data>
   <data name="Battery_StatusFull" xml:space="preserve"><value>Full</value></data>

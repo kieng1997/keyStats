@@ -268,6 +268,7 @@ public static class Strings
     public static string Battery_RefreshTooltip => Get(nameof(Battery_RefreshTooltip));
     public static string Battery_PinTooltip => Get(nameof(Battery_PinTooltip));
     public static string Battery_UnpinTooltip => Get(nameof(Battery_UnpinTooltip));
+    public static string Battery_DoubleClickRenameHint => Get(nameof(Battery_DoubleClickRenameHint));
     public static string Battery_EmptyHint => Get(nameof(Battery_EmptyHint));
     public static string Battery_StatusCharging => Get(nameof(Battery_StatusCharging));
     public static string Battery_StatusFull => Get(nameof(Battery_StatusFull));
