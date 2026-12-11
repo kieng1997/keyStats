@@ -26,6 +26,7 @@ namespace KeyStats.Views;
 public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 {
     private const int GwlExStyle = -20;
+    private const int WsExTopMost = 0x00000008;
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
     private const int WmMouseActivate = 0x0021;
@@ -53,6 +54,7 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
     private HwndSource? _hwndSource;
 
     private TaskbarPlacementInfo? _lastPlacement;
+    private string _lastRenderSignature = string.Empty;
     private int _probeInFlight;
     private bool _disposed;
     private bool _allowClose;
@@ -110,8 +112,12 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)
         {
+            // Keep WS_EX_TOPMOST (matching Octans' CreateWindowExW) so the capsule lives in the
+            // same topmost band as Shell_TrayWnd and is never pushed behind the taskbar when the
+            // user clicks or double-clicks the taskbar; FindInsertAfterTaskbar keeps it below
+            // higher topmost overlays like screenshot tools and the Start menu.
             int exStyle = GetWindowLong(hwnd, GwlExStyle);
-            SetWindowLong(hwnd, GwlExStyle, exStyle | WsExToolWindow | WsExNoActivate);
+            SetWindowLong(hwnd, GwlExStyle, exStyle | WsExToolWindow | WsExNoActivate | WsExTopMost);
             _hwndSource = HwndSource.FromHwnd(hwnd);
             _hwndSource?.AddHook(WndProcHook);
         }
@@ -137,11 +143,23 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         uint dwmsEventTime)
     {
         if (_disposed || Dispatcher.HasShutdownStarted) return;
+
+        // Fast synchronous Z-order recovery if the taskbar itself was clicked/double-clicked,
+        // eliminating the 1-frame flicker before Dispatcher executes.
+        if (_lastPlacement.HasValue && hwnd == _lastPlacement.Value.TaskbarHandle)
+        {
+            var selfHwnd = new WindowInteropHelper(this).Handle;
+            if (selfHwnd != IntPtr.Zero && IsVisible)
+            {
+                EnsureAboveTaskbar(selfHwnd, _lastPlacement.Value.TaskbarHandle);
+            }
+        }
+
         Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_disposed) return;
             RepositionAndEnsureZOrder();
-        }));
+        }), DispatcherPriority.Send);
     }
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -227,7 +245,8 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         var settings = StatsManager.Instance.Settings;
         if (!settings.PeripheralBatteryEnabled || !settings.TaskbarBatteryCapsuleEnabled)
         {
-            _items.Clear();
+            if (_items.Count > 0) _items.Clear();
+            _lastRenderSignature = string.Empty;
             if (IsVisible) Hide();
             return;
         }
@@ -235,7 +254,8 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         var devices = PeripheralBatteryService.Instance.GetTaskbarCapsuleDevices();
         if (devices.Count == 0)
         {
-            _items.Clear();
+            if (_items.Count > 0) _items.Clear();
+            _lastRenderSignature = string.Empty;
             if (IsVisible) Hide();
             return;
         }
@@ -252,12 +272,32 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 
         if (maxVisible <= 0)
         {
-            _items.Clear();
+            if (_items.Count > 0) _items.Clear();
+            _lastRenderSignature = string.Empty;
             if (IsVisible) Hide();
             return;
         }
 
         bool isDark = TaskbarSpaceProbe.IsSystemTaskbarDark();
+        int threshold = settings.LowBatteryThreshold;
+
+        // Avoid clearing and rebuilding the WPF visual tree on every 750ms probe when nothing changed.
+        var sigBuilder = new System.Text.StringBuilder(128);
+        sigBuilder.Append(isDark ? 'D' : 'L').Append('|').Append(threshold).Append('|').Append(maxVisible);
+        for (int i = 0; i < maxVisible; i++)
+        {
+            var d = devices[i];
+            sigBuilder.Append('|').Append(d.Id).Append(':').Append(d.Name).Append(':')
+                      .Append(d.BatteryPercent).Append(':').Append((int)d.PowerState).Append(':')
+                      .Append(d.IsEstimated ? '1' : '0').Append(':').Append(d.PartsSummary);
+        }
+        var sig = sigBuilder.ToString();
+        if (string.Equals(sig, _lastRenderSignature, StringComparison.Ordinal) && _items.Count == maxVisible)
+        {
+            return;
+        }
+        _lastRenderSignature = sig;
+
         var bgBrush = new SolidColorBrush(isDark
             ? Color.FromArgb(0xEC, 0x2B, 0x2B, 0x30)
             : Color.FromArgb(0xF5, 0xF5, 0xF6, 0xF8));
@@ -276,7 +316,6 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         defaultTextBrush.Freeze();
         mutedBrush.Freeze();
 
-        int threshold = settings.LowBatteryThreshold;
         _items.Clear();
         for (int i = 0; i < maxVisible; i++)
         {
@@ -512,6 +551,7 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
     {
         if (_disposed) return;
         _lastPlacement = null;
+        _lastRenderSignature = string.Empty;
         RebuildItems();
         TriggerAsyncProbe();
         RepositionAndEnsureZOrder();

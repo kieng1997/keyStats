@@ -13,6 +13,7 @@
         ShowInTaskbar="False"
         Topmost="True"
         ResizeMode="NoResize"
+        WindowStartupLocation="Manual"
         SnapsToDevicePixels="True"
         UseLayoutRounding="True"
         Deactivated="Window_Deactivated"

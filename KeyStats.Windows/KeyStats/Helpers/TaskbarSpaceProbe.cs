@@ -327,9 +327,10 @@ internal static class TaskbarSpaceProbe
             }
 
             int exStyle = GetWindowLong(hwnd, GwlExStyle);
-            // Ignore transparent click-through overlays, but DO NOT ignore screenshot capture windows
-            // (screenshot tools like Snipaste/WeChat/SnippingTool are fullscreen opaque/layered clickable windows).
-            if ((exStyle & WsExLayered) != 0 && (exStyle & WsExTransparent) != 0)
+            // Match Octans' FullscreenEnumProc: skip tool windows and click-through layered overlays
+            // so shell helper windows triggered by clicking/double-clicking the taskbar never cause flicker.
+            if ((exStyle & WsExToolWindow) != 0 ||
+                ((exStyle & WsExLayered) != 0 && (exStyle & WsExTransparent) != 0))
             {
                 return true;
             }

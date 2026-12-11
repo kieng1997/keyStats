@@ -129,16 +129,36 @@ public partial class PeripheralBatteryPopupWindow : Window, IDisposable
     {
         if (_disposed) return;
 
-        if (!IsVisible)
+        bool wasVisible = IsVisible;
+        if (!wasVisible)
         {
-            // Place near the target monitor first before Show so PerMonitorV2 DPI matches target display.
+            // Keep completely invisible until final physical-pixel coordinates are applied so
+            // the window never flashes at the top-left of the screen on first frame.
+            Opacity = 0;
+
             var screen = Forms.Screen.FromPoint(new System.Drawing.Point(_pendingAnchorX, _pendingAnchorY));
-            Left = screen.WorkingArea.Left + 20;
-            Top = screen.WorkingArea.Top + 20;
+            double estScale = 1.0;
+            if (_pendingPlacement.HasValue && _pendingPlacement.Value.Dpi >= 72)
+            {
+                estScale = _pendingPlacement.Value.Dpi / 96.0;
+            }
+
+            Measure(new Size(Width, double.PositiveInfinity));
+            double estW = Width;
+            double estH = DesiredSize.Height > 40 ? DesiredSize.Height : 240;
+            var (estX, estY) = ComputeTargetPixels(
+                (int)Math.Ceiling(estW * estScale),
+                (int)Math.Ceiling(estH * estScale),
+                estScale,
+                screen);
+
+            Left = estX / estScale;
+            Top = estY / estScale;
             Show();
         }
 
         RepositionNearAnchor();
+        Opacity = 1;
         Activate();
     }
 
@@ -158,10 +178,16 @@ public partial class PeripheralBatteryPopupWindow : Window, IDisposable
 
         int widthPx = (int)Math.Ceiling((ActualWidth > 1 ? ActualWidth : Width) * scaleX);
         int heightPx = (int)Math.Ceiling((ActualHeight > 1 ? ActualHeight : 260) * scaleY);
-
         var screen = Forms.Screen.FromPoint(new System.Drawing.Point(_pendingAnchorX, _pendingAnchorY));
+        var (xPx, yPx) = ComputeTargetPixels(widthPx, heightPx, scaleX, screen);
+
+        SetWindowPos(hwnd, IntPtr.Zero, xPx, yPx, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+    }
+
+    private (int X, int Y) ComputeTargetPixels(int widthPx, int heightPx, double scale, Forms.Screen screen)
+    {
         var work = screen.WorkingArea;
-        int margin = (int)Math.Ceiling(8 * scaleX);
+        int margin = (int)Math.Ceiling(8 * scale);
 
         int xPx;
         int yPx;
@@ -197,7 +223,7 @@ public partial class PeripheralBatteryPopupWindow : Window, IDisposable
         if (yPx + heightPx > work.Bottom - margin) yPx = work.Bottom - margin - heightPx;
         if (yPx < work.Top + margin) yPx = work.Top + margin;
 
-        SetWindowPos(hwnd, IntPtr.Zero, xPx, yPx, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+        return (xPx, yPx);
     }
 
     private void RebuildCards()
