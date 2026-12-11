@@ -308,4 +308,27 @@
   <data name="Confirm_DefaultMessage" xml:space="preserve"><value>確定要執行此操作嗎？</value></data>
   <data name="Confirm_DefaultTitle" xml:space="preserve"><value>確認</value></data>
   <data name="Confirm_DefaultConfirm" xml:space="preserve"><value>確定</value></data>
+
+  <!-- Peripheral Battery -->
+  <data name="Battery_SectionHeader" xml:space="preserve"><value>外設電量</value></data>
+  <data name="Battery_RefreshTooltip" xml:space="preserve"><value>重新整理外設電量</value></data>
+  <data name="Battery_PinTooltip" xml:space="preserve"><value>釘選到工作列膠囊</value></data>
+  <data name="Battery_UnpinTooltip" xml:space="preserve"><value>取消釘選工作列膠囊</value></data>
+  <data name="Battery_EmptyHint" xml:space="preserve"><value>未偵測到支援的無線外設</value></data>
+  <data name="Battery_StatusCharging" xml:space="preserve"><value>充電中</value></data>
+  <data name="Battery_StatusFull" xml:space="preserve"><value>已充滿</value></data>
+  <data name="Battery_StatusSleeping" xml:space="preserve"><value>休眠</value></data>
+  <data name="Battery_StatusOffline" xml:space="preserve"><value>離線</value></data>
+  <data name="Notif_LowBatteryTitle" xml:space="preserve"><value>外設低電量提醒</value></data>
+  <data name="Notif_LowBatteryBodyFormat" xml:space="preserve"><value>{0} 電量僅剩 {1}%，請及時充電。</value></data>
+  <data name="Settings_PeripheralBattery" xml:space="preserve"><value>外設電量</value></data>
+  <data name="Settings_PeripheralBatteryDesc" xml:space="preserve"><value>監控 2.4G / 藍牙無線外設電量，並在工作列顯示電量膠囊。</value></data>
+  <data name="Settings_PeripheralBatteryEnable" xml:space="preserve"><value>啟用外設電量監控</value></data>
+  <data name="Settings_TaskbarBatteryCapsule" xml:space="preserve"><value>顯示工作列電量膠囊</value></data>
+  <data name="Settings_TaskbarBatteryMonitor" xml:space="preserve"><value>顯示螢幕</value></data>
+  <data name="Settings_TaskbarBatteryMonitor_Primary" xml:space="preserve"><value>自動（主螢幕）</value></data>
+  <data name="Settings_TaskbarBatteryMonitor_ItemFormat" xml:space="preserve"><value>螢幕 {0}{1} ({2}×{3})</value></data>
+  <data name="Settings_TaskbarBatteryMonitor_PrimarySuffix" xml:space="preserve"><value> · 主螢幕</value></data>
+  <data name="Settings_LowBatteryNotify" xml:space="preserve"><value>開啟低電量桌面通知</value></data>
+  <data name="Settings_LowBatteryThreshold" xml:space="preserve"><value>提醒閾值 (%)</value></data>
 </root>

@@ -38,6 +38,24 @@ public class NotificationService
         }
     }
 
+    public void SendLowBatteryNotification(string deviceName, int batteryPercent)
+    {
+        var safeName = string.IsNullOrWhiteSpace(deviceName) ? "Peripheral" : deviceName;
+        var body = string.Format(KeyStats.Properties.Strings.Notif_LowBatteryBodyFormat, safeName, batteryPercent);
+
+        try
+        {
+            new ToastContentBuilder()
+                .AddText(KeyStats.Properties.Strings.Notif_LowBatteryTitle)
+                .AddText(body)
+                .Show();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error showing low battery notification: {ex.Message}");
+        }
+    }
+
     public void ClearNotifications()
     {
         try

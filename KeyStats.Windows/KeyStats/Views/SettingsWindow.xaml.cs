@@ -29,6 +29,7 @@ public partial class SettingsWindow : Window
     private static readonly HttpClient UpdateHttpClient = CreateUpdateHttpClient();
     private bool _isLoadingFloatingStats = true;
     private bool _isLoadingScrollSteps = true;
+    private bool _isLoadingPeripheralBattery = true;
 
     private static HttpClient CreateUpdateHttpClient()
     {
@@ -54,6 +55,7 @@ public partial class SettingsWindow : Window
         DataObject.AddPastingHandler(ScrollStepsPerRevolutionTextBox, NumericOnly_Pasting);
         DataObject.AddPastingHandler(BackupIntervalDaysTextBox, NumericOnly_Pasting);
         DataObject.AddPastingHandler(BackupRetentionDaysTextBox, NumericOnly_Pasting);
+        DataObject.AddPastingHandler(LowBatteryThresholdTextBox, NumericOnly_Pasting);
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -64,11 +66,13 @@ public partial class SettingsWindow : Window
         LoadHeatmapColorSchemeControls();
         LoadScrollStepsControls();
         LoadBackupSettings();
+        LoadPeripheralBatterySettings();
     }
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         CommitBackupSettings();
+        CommitLowBatteryThreshold();
     }
 
     private void OnClosed(object? sender, System.EventArgs e)
@@ -78,6 +82,7 @@ public partial class SettingsWindow : Window
         DataObject.RemovePastingHandler(ScrollStepsPerRevolutionTextBox, NumericOnly_Pasting);
         DataObject.RemovePastingHandler(BackupIntervalDaysTextBox, NumericOnly_Pasting);
         DataObject.RemovePastingHandler(BackupRetentionDaysTextBox, NumericOnly_Pasting);
+        DataObject.RemovePastingHandler(LowBatteryThresholdTextBox, NumericOnly_Pasting);
     }
 
     private void OnThemeChanged()
@@ -161,6 +166,77 @@ public partial class SettingsWindow : Window
         manager.Settings.IgnoreBlockedKeyboardEvents = enabled;
         InputMonitorService.Instance.IgnoreBlockedKeyboardEvents = enabled;
         manager.SaveSettings();
+    }
+
+    private void LoadPeripheralBatterySettings()
+    {
+        _isLoadingPeripheralBattery = true;
+        var settings = StatsManager.Instance.Settings;
+        PeripheralBatteryEnabledCheckBox.IsChecked = settings.PeripheralBatteryEnabled;
+        TaskbarBatteryCapsuleCheckBox.IsChecked = settings.TaskbarBatteryCapsuleEnabled;
+        LowBatteryNotificationCheckBox.IsChecked = settings.LowBatteryNotificationEnabled;
+        LowBatteryThresholdTextBox.Text = settings.LowBatteryThreshold.ToString();
+
+        var currentMonitor = settings.TaskbarBatteryMonitorDeviceName ?? string.Empty;
+        TaskbarBatteryMonitorComboBox.ItemsSource = TaskbarSpaceProbe.GetAvailableMonitorOptions(currentMonitor);
+        TaskbarBatteryMonitorComboBox.SelectedValue = currentMonitor;
+
+        UpdatePeripheralBatteryControlsEnabledState();
+        _isLoadingPeripheralBattery = false;
+    }
+
+    private void UpdatePeripheralBatteryControlsEnabledState()
+    {
+        var enabled = PeripheralBatteryEnabledCheckBox.IsChecked == true;
+        var capsuleEnabled = enabled && TaskbarBatteryCapsuleCheckBox.IsChecked == true;
+        TaskbarBatteryCapsuleCheckBox.IsEnabled = enabled;
+        TaskbarBatteryMonitorComboBox.IsEnabled = capsuleEnabled;
+        LowBatteryNotificationCheckBox.IsEnabled = enabled;
+        LowBatteryThresholdTextBox.IsEnabled = enabled && LowBatteryNotificationCheckBox.IsChecked == true;
+    }
+
+    private void TaskbarBatteryMonitorComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingPeripheralBattery) return;
+        var selected = TaskbarBatteryMonitorComboBox.SelectedValue as string;
+        var settings = StatsManager.Instance.Settings;
+        settings.TaskbarBatteryMonitorDeviceName = string.IsNullOrWhiteSpace(selected) ? null : selected;
+        StatsManager.Instance.SaveSettings();
+        App.CurrentApp?.ApplyPeripheralBatterySettings();
+    }
+
+    private void PeripheralBatterySettings_Changed(object sender, RoutedEventArgs e)
+    {
+        var manager = StatsManager.Instance;
+        var settings = manager.Settings;
+        settings.PeripheralBatteryEnabled = PeripheralBatteryEnabledCheckBox.IsChecked == true;
+        settings.TaskbarBatteryCapsuleEnabled = TaskbarBatteryCapsuleCheckBox.IsChecked == true;
+        settings.LowBatteryNotificationEnabled = LowBatteryNotificationCheckBox.IsChecked == true;
+        UpdatePeripheralBatteryControlsEnabledState();
+        CommitLowBatteryThreshold(save: false);
+        manager.SaveSettings();
+        App.CurrentApp?.ApplyPeripheralBatterySettings();
+    }
+
+    private void LowBatteryThreshold_LostFocus(object sender, RoutedEventArgs e)
+    {
+        CommitLowBatteryThreshold(save: true);
+    }
+
+    private void CommitLowBatteryThreshold(bool save = true)
+    {
+        var manager = StatsManager.Instance;
+        var settings = manager.Settings;
+        if (int.TryParse(LowBatteryThresholdTextBox.Text?.Trim(), out var value))
+        {
+            settings.LowBatteryThreshold = value;
+        }
+        LowBatteryThresholdTextBox.Text = settings.LowBatteryThreshold.ToString();
+        if (save)
+        {
+            manager.SaveSettings();
+            App.CurrentApp?.ApplyPeripheralBatterySettings();
+        }
     }
 
     private void LoadFloatingStatsControls()

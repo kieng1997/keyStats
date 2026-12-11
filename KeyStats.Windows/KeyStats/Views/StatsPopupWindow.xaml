@@ -332,6 +332,198 @@
                 </Border>
             </Grid>
 
+            <!-- Peripheral Battery Section -->
+            <Border Style="{DynamicResource CardBorder}"
+                    Margin="0,2,0,4"
+                    Padding="10,8"
+                    Visibility="{Binding IsPeripheralBatterySectionVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE83F;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                       Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                            <TextBlock Text="{x:Static p:Strings.Battery_SectionHeader}" FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Button Grid.Column="2"
+                                Command="{Binding RefreshPeripheralBatteryCommand}"
+                                ToolTip="{x:Static p:Strings.Battery_RefreshTooltip}"
+                                Background="Transparent" BorderThickness="0"
+                                Padding="5,3" Cursor="Hand" VerticalAlignment="Center">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleHoverBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                        </Button>
+                    </Grid>
+
+                    <TextBlock Text="{x:Static p:Strings.Battery_EmptyHint}"
+                               FontSize="10.5"
+                               Foreground="{DynamicResource TextTertiaryBrush}"
+                               Margin="2,2,0,2"
+                               Visibility="{Binding IsPeripheralBatteryEmpty, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                    <ItemsControl ItemsSource="{Binding PeripheralBatteryItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource SubtleFillBrush}"
+                                        CornerRadius="6"
+                                        Padding="8,6"
+                                        Margin="0,0,0,4"
+                                        ToolTip="{Binding TooltipText}">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <Grid Grid.Row="0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding KindGlyph}"
+                                                       FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="12"
+                                                       Foreground="{Binding BatteryBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,6,0"/>
+
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,6,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Name}"
+                                                               FontSize="11"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               MaxWidth="145"
+                                                               VerticalAlignment="Center"/>
+                                                    <Border Background="{DynamicResource SurfaceBrush}"
+                                                            CornerRadius="3"
+                                                            Padding="4,1"
+                                                            Margin="5,0,0,0"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="{Binding HasConnectionBadge, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <TextBlock Text="{Binding ConnectionBadge}"
+                                                                   FontSize="9"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                    </Border>
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                                    <TextBlock Text="{Binding StatusText}"
+                                                               FontSize="9.5"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               Margin="0,0,6,0"
+                                                               Visibility="{Binding HasStatusText, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                    <TextBlock Text="{Binding PartsSummary}"
+                                                               FontSize="9.5"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               Visibility="{Binding HasPartsSummary, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <TextBlock Grid.Column="2"
+                                                       Text="&#xE945;"
+                                                       FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="10"
+                                                       Foreground="{Binding BatteryBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,2,0"
+                                                       Visibility="{Binding IsCharging, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                                            <TextBlock Grid.Column="3"
+                                                       Text="{Binding BatteryText}"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       Foreground="{Binding BatteryBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,6,0"/>
+
+                                            <Button Grid.Column="4"
+                                                    Command="{Binding DataContext.TogglePinBatteryDeviceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding Id}"
+                                                    ToolTip="{Binding PinTooltip}"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Padding="4,2"
+                                                    Cursor="Hand"
+                                                    VerticalAlignment="Center">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="PinBd" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsMouseOver" Value="True">
+                                                                <Setter TargetName="PinBd" Property="Background" Value="{DynamicResource SubtleHoverBrush}"/>
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                                <TextBlock Text="{Binding PinGlyph}"
+                                                           FontFamily="Segoe MDL2 Assets"
+                                                           FontSize="10.5">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Button>
+                                        </Grid>
+
+                                        <!-- Subtle battery progress bar -->
+                                        <Border x:Name="BatteryBarTrack"
+                                                Grid.Row="1"
+                                                Height="3"
+                                                CornerRadius="1.5"
+                                                Margin="0,5,0,0"
+                                                Background="{DynamicResource DividerBrush}">
+                                            <Border HorizontalAlignment="Left"
+                                                    Height="3"
+                                                    CornerRadius="1.5"
+                                                    Background="{Binding BatteryBrush}">
+                                                <Border.Width>
+                                                    <MultiBinding Converter="{StaticResource BarWidthConverter}">
+                                                        <Binding Path="BatteryRatio"/>
+                                                        <Binding ElementName="BatteryBarTrack" Path="ActualWidth"/>
+                                                    </MultiBinding>
+                                                </Border.Width>
+                                            </Border>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <!-- Key Breakdown -->
             </StackPanel>
             <Grid x:Name="KeyBreakdownSection" Margin="4">

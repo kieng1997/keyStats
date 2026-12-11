@@ -37,6 +37,8 @@ public partial class App : System.Windows.Application
     private KeyboardHeatmapWindow? _keyboardHeatmapWindow;
     private KeyHistoryWindow? _keyHistoryWindow;
     private FloatingStatsWindow? _floatingStatsWindow;
+    private TaskbarBatteryCapsuleWindow? _taskbarBatteryCapsuleWindow;
+    private DeviceHotplugMonitor? _deviceHotplugMonitor;
     private MenuItem? _floatingStatsMenuItem;
     private DispatcherTimer? _floatingStatsVisibilityTimer;
     private System.Threading.Mutex? _singleInstanceMutex;
@@ -117,6 +119,7 @@ public partial class App : System.Windows.Application
                 () => statsManager.Settings.BackupRetentionDays);
             _scheduledBackupService.Start();
             InputMonitorService.Instance.StartMonitoring();
+            InitializePeripheralBattery();
 
             Console.WriteLine("Creating tray icon...");
             _trayIconViewModel = new TrayIconViewModel();
@@ -397,6 +400,43 @@ public partial class App : System.Windows.Application
         _floatingStatsWindow?.ApplyBehaviorSettings();
     }
 
+    private void InitializePeripheralBattery()
+    {
+        _deviceHotplugMonitor = new DeviceHotplugMonitor();
+        _deviceHotplugMonitor.DeviceChanged += (_, _) => PeripheralBatteryService.Instance.NotifyHotplugChanged();
+        ApplyPeripheralBatterySettings();
+    }
+
+    public void ApplyPeripheralBatterySettings()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(ApplyPeripheralBatterySettings));
+            return;
+        }
+
+        var settings = StatsManager.Instance.Settings;
+        PeripheralBatteryService.Instance.ApplySettings();
+
+        bool wantCapsule = settings.PeripheralBatteryEnabled && settings.TaskbarBatteryCapsuleEnabled;
+        if (wantCapsule)
+        {
+            if (_taskbarBatteryCapsuleWindow == null)
+            {
+                _taskbarBatteryCapsuleWindow = new TaskbarBatteryCapsuleWindow();
+            }
+            else
+            {
+                _taskbarBatteryCapsuleWindow.RefreshVisibility();
+            }
+        }
+        else if (_taskbarBatteryCapsuleWindow != null)
+        {
+            _taskbarBatteryCapsuleWindow.Dispose();
+            _taskbarBatteryCapsuleWindow = null;
+        }
+    }
+
     public void ShowMainWindow()
     {
         _trayIconViewModel?.ShowMainWindow();
@@ -611,6 +651,11 @@ public partial class App : System.Windows.Application
         _trayIconViewModel?.Cleanup();
         _floatingStatsWindow?.Close();
         _floatingStatsWindow = null;
+        _taskbarBatteryCapsuleWindow?.Dispose();
+        _taskbarBatteryCapsuleWindow = null;
+        _deviceHotplugMonitor?.Dispose();
+        _deviceHotplugMonitor = null;
+        PeripheralBatteryService.Instance.Stop();
         InputMonitorService.Instance.StopMonitoring();
         _scheduledBackupService?.Dispose();
         _scheduledBackupService = null;
@@ -756,6 +801,7 @@ public partial class App : System.Windows.Application
                 break;
             case PowerModes.Resume:
                 ScheduleResumeRecovery("power_resume");
+                PeripheralBatteryService.Instance.NotifySystemResume();
                 break;
         }
     }

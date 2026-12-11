@@ -308,4 +308,27 @@
   <data name="Confirm_DefaultMessage" xml:space="preserve"><value>确定要执行此操作吗？</value></data>
   <data name="Confirm_DefaultTitle" xml:space="preserve"><value>确认</value></data>
   <data name="Confirm_DefaultConfirm" xml:space="preserve"><value>确定</value></data>
+
+  <!-- Peripheral Battery -->
+  <data name="Battery_SectionHeader" xml:space="preserve"><value>外设电量</value></data>
+  <data name="Battery_RefreshTooltip" xml:space="preserve"><value>刷新外设电量</value></data>
+  <data name="Battery_PinTooltip" xml:space="preserve"><value>固定到任务栏胶囊</value></data>
+  <data name="Battery_UnpinTooltip" xml:space="preserve"><value>取消固定到任务栏胶囊</value></data>
+  <data name="Battery_EmptyHint" xml:space="preserve"><value>未检测到支持的无线外设</value></data>
+  <data name="Battery_StatusCharging" xml:space="preserve"><value>充电中</value></data>
+  <data name="Battery_StatusFull" xml:space="preserve"><value>已充满</value></data>
+  <data name="Battery_StatusSleeping" xml:space="preserve"><value>休眠</value></data>
+  <data name="Battery_StatusOffline" xml:space="preserve"><value>离线</value></data>
+  <data name="Notif_LowBatteryTitle" xml:space="preserve"><value>外设低电量提醒</value></data>
+  <data name="Notif_LowBatteryBodyFormat" xml:space="preserve"><value>{0} 电量仅剩 {1}%，请及时充电。</value></data>
+  <data name="Settings_PeripheralBattery" xml:space="preserve"><value>外设电量</value></data>
+  <data name="Settings_PeripheralBatteryDesc" xml:space="preserve"><value>监控 2.4G / 蓝牙无线外设电量，并在任务栏显示电量胶囊。</value></data>
+  <data name="Settings_PeripheralBatteryEnable" xml:space="preserve"><value>启用外设电量监控</value></data>
+  <data name="Settings_TaskbarBatteryCapsule" xml:space="preserve"><value>显示任务栏电量胶囊</value></data>
+  <data name="Settings_TaskbarBatteryMonitor" xml:space="preserve"><value>显示显示器</value></data>
+  <data name="Settings_TaskbarBatteryMonitor_Primary" xml:space="preserve"><value>自动（主显示器）</value></data>
+  <data name="Settings_TaskbarBatteryMonitor_ItemFormat" xml:space="preserve"><value>显示器 {0}{1} ({2}×{3})</value></data>
+  <data name="Settings_TaskbarBatteryMonitor_PrimarySuffix" xml:space="preserve"><value> · 主屏</value></data>
+  <data name="Settings_LowBatteryNotify" xml:space="preserve"><value>开启低电量桌面通知</value></data>
+  <data name="Settings_LowBatteryThreshold" xml:space="preserve"><value>提醒阈值 (%)</value></data>
 </root>

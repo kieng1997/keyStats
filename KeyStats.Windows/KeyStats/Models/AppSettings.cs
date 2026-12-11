@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace KeyStats.Models;
@@ -30,6 +31,9 @@ public class AppSettings
     public const string ThemeSystem = "system";
     public const string ThemeLight = "light";
     public const string ThemeDark = "dark";
+    public const int DefaultLowBatteryThreshold = 15;
+    public const int MinimumLowBatteryThreshold = 5;
+    public const int MaximumLowBatteryThreshold = 50;
     private int _floatingStatsFontSize = DefaultFloatingStatsFontSize;
     private string _themePreference = ThemeSystem;
     private int _backupIntervalDays = DefaultBackupIntervalDays;
@@ -38,6 +42,8 @@ public class AppSettings
     private int _popupHistoryRangeIndex = DefaultPopupHistoryRangeIndex;
     private int _popupHistoryMetricIndex = DefaultPopupHistoryMetricIndex;
     private int _popupHistoryChartStyleIndex = DefaultPopupHistoryChartStyleIndex;
+    private int _lowBatteryThreshold = DefaultLowBatteryThreshold;
+    private List<string> _pinnedBatteryDeviceIds = new();
 
     [JsonPropertyName("notificationsEnabled")]
     public bool NotificationsEnabled { get; set; }
@@ -217,9 +223,43 @@ public class AppSettings
     [JsonPropertyName("desktopPetPresetId")]
     public string? DesktopPetPresetId { get; set; }
 
+    [JsonPropertyName("peripheralBatteryEnabled")]
+    public bool PeripheralBatteryEnabled { get; set; } = true;
+
+    [JsonPropertyName("taskbarBatteryCapsuleEnabled")]
+    public bool TaskbarBatteryCapsuleEnabled { get; set; } = true;
+
+    [JsonPropertyName("taskbarBatteryMonitorDeviceName")]
+    public string? TaskbarBatteryMonitorDeviceName { get; set; }
+
+    [JsonPropertyName("lowBatteryNotificationEnabled")]
+    public bool LowBatteryNotificationEnabled { get; set; } = true;
+
+    [JsonPropertyName("lowBatteryThreshold")]
+    public int LowBatteryThreshold
+    {
+        get => _lowBatteryThreshold;
+        set => _lowBatteryThreshold = Math.Max(
+            MinimumLowBatteryThreshold,
+            Math.Min(MaximumLowBatteryThreshold, value));
+    }
+
+    [JsonPropertyName("pinnedBatteryDeviceIds")]
+    public List<string> PinnedBatteryDeviceIds
+    {
+        get => _pinnedBatteryDeviceIds;
+        set => _pinnedBatteryDeviceIds = value != null
+            ? new List<string>(value)
+            : new List<string>();
+    }
+
     /// <summary>
-    /// Detached copy used when persisting settings: the fields are value types or immutable
-    /// strings, so the clone serializes to exactly the same JSON as the live instance.
+    /// Detached copy used when persisting settings so background serialization never races with UI edits.
     /// </summary>
-    internal AppSettings Snapshot() => (AppSettings)MemberwiseClone();
+    internal AppSettings Snapshot()
+    {
+        var copy = (AppSettings)MemberwiseClone();
+        copy._pinnedBatteryDeviceIds = new List<string>(_pinnedBatteryDeviceIds);
+        return copy;
+    }
 }

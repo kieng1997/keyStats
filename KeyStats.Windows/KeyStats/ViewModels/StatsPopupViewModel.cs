@@ -36,6 +36,30 @@ public class ChartDataPoint
     public double Value { get; set; }
 }
 
+public class PeripheralBatteryItem
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string KindGlyph { get; set; } = "\uE964";
+    public string ConnectionBadge { get; set; } = "";
+    public bool HasConnectionBadge => !string.IsNullOrEmpty(ConnectionBadge);
+    public string BatteryText { get; set; } = "--";
+    public double BatteryRatio { get; set; }
+    public string StatusText { get; set; } = "";
+    public bool HasStatusText => !string.IsNullOrEmpty(StatusText);
+    public string PartsSummary { get; set; } = "";
+    public bool HasPartsSummary => !string.IsNullOrEmpty(PartsSummary);
+    public bool IsCharging { get; set; }
+    public bool IsLowBattery { get; set; }
+    public bool IsPinned { get; set; }
+    public string PinGlyph => IsPinned ? "\uE840" : "\uE718";
+    public string PinTooltip => IsPinned
+        ? KeyStats.Properties.Strings.Battery_UnpinTooltip
+        : KeyStats.Properties.Strings.Battery_PinTooltip;
+    public Brush BatteryBrush { get; set; } = Brushes.Gray;
+    public string TooltipText { get; set; } = "";
+}
+
 public class StatsPopupViewModel : ViewModelBase
 {
     private const int RefreshScopeLight = 0;
@@ -79,6 +103,9 @@ public class StatsPopupViewModel : ViewModelBase
     private string _historyScrollDistance = "0 px";
     private string _historyScrollRevolutions = "0";
     private ObservableCollection<ChartDataPoint> _chartData = new();
+    private bool _isPeripheralBatterySectionVisible;
+    private bool _hasPeripheralBatteryItems;
+    private bool _isPeripheralBatteryRefreshing;
 
     public string KeyPresses
     {
@@ -322,6 +349,34 @@ public class StatsPopupViewModel : ViewModelBase
     
     public ObservableCollection<AppStatsItem> AppStatsItems { get; } = new();
 
+    public ObservableCollection<PeripheralBatteryItem> PeripheralBatteryItems { get; } = new();
+
+    public bool IsPeripheralBatterySectionVisible
+    {
+        get => _isPeripheralBatterySectionVisible;
+        set => SetProperty(ref _isPeripheralBatterySectionVisible, value);
+    }
+
+    public bool HasPeripheralBatteryItems
+    {
+        get => _hasPeripheralBatteryItems;
+        set
+        {
+            if (SetProperty(ref _hasPeripheralBatteryItems, value))
+            {
+                OnPropertyChanged(nameof(IsPeripheralBatteryEmpty));
+            }
+        }
+    }
+
+    public bool IsPeripheralBatteryEmpty => IsPeripheralBatterySectionVisible && !HasPeripheralBatteryItems;
+
+    public bool IsPeripheralBatteryRefreshing
+    {
+        get => _isPeripheralBatteryRefreshing;
+        set => SetProperty(ref _isPeripheralBatteryRefreshing, value);
+    }
+
     public ObservableCollection<ChartDataPoint> ChartData
     {
         get => _chartData;
@@ -329,6 +384,8 @@ public class StatsPopupViewModel : ViewModelBase
     }
 
     public ICommand QuitCommand { get; }
+    public ICommand RefreshPeripheralBatteryCommand { get; }
+    public ICommand TogglePinBatteryDeviceCommand { get; }
 
     public StatsPopupViewModel()
     {
@@ -341,6 +398,14 @@ public class StatsPopupViewModel : ViewModelBase
             _selectedRangeIndex, _selectedMetricIndex, _selectedMouseTotalsRangeIndex);
 
         QuitCommand = new RelayCommand(Quit);
+        RefreshPeripheralBatteryCommand = new RelayCommand(() => PeripheralBatteryService.Instance.RequestManualRefresh());
+        TogglePinBatteryDeviceCommand = new RelayCommand(param =>
+        {
+            if (param is string deviceId && !string.IsNullOrWhiteSpace(deviceId))
+            {
+                PeripheralBatteryService.Instance.TogglePinnedDevice(deviceId);
+            }
+        });
 
         _refresher = new BackgroundStatsRefresher<PopupRefreshResult>(
             PostToUi,
@@ -351,6 +416,10 @@ public class StatsPopupViewModel : ViewModelBase
         RequestRefresh(RefreshScopeFull, conditionsChanged: true);
 
         StatsManager.Instance.StatsChanged += OnStatsChanged;
+        PeripheralBatteryService.Instance.DevicesChanged += OnPeripheralDevicesChanged;
+        PeripheralBatteryService.Instance.RefreshStateChanged += OnPeripheralRefreshStateChanged;
+        ApplyPeripheralDevices(PeripheralBatteryService.Instance.Devices);
+        IsPeripheralBatteryRefreshing = PeripheralBatteryService.Instance.IsRefreshing;
     }
 
     private Task PostToUi(Action action)
@@ -585,9 +654,82 @@ public class StatsPopupViewModel : ViewModelBase
         Application.Current.Shutdown();
     }
 
+    private void OnPeripheralDevicesChanged(IReadOnlyList<PeripheralDevice> devices)
+    {
+        _ = PostToUi(() => ApplyPeripheralDevices(devices));
+    }
+
+    private void OnPeripheralRefreshStateChanged(bool refreshing)
+    {
+        _ = PostToUi(() => IsPeripheralBatteryRefreshing = refreshing);
+    }
+
+    private void ApplyPeripheralDevices(IReadOnlyList<PeripheralDevice> devices)
+    {
+        var settings = StatsManager.Instance.Settings;
+        var service = PeripheralBatteryService.Instance;
+        var showSection = settings.PeripheralBatteryEnabled && (service.IsAvailable || devices.Count > 0);
+        IsPeripheralBatterySectionVisible = showSection;
+
+        PeripheralBatteryItems.Clear();
+        if (showSection)
+        {
+            var threshold = settings.LowBatteryThreshold;
+            var defaultAccent = Application.Current?.TryFindResource("AccentBrush") as Brush
+                ?? new SolidColorBrush(Color.FromRgb(0x2F, 0x80, 0xED));
+            var chargingBrush = new SolidColorBrush(Color.FromRgb(0x2E, 0xA0, 0x43));
+            var lowBrush = new SolidColorBrush(Color.FromRgb(0xE0, 0x52, 0x52));
+            var mutedBrush = Application.Current?.TryFindResource("TextTertiaryBrush") as Brush ?? Brushes.Gray;
+
+            foreach (var dev in devices)
+            {
+                var isLow = dev.HasBatteryReading && !dev.IsCharging && !dev.IsOffline &&
+                            (dev.IsLowBattery || dev.BatteryPercent <= threshold);
+                var statusText = dev.PowerState switch
+                {
+                    PeripheralPowerState.Charging => KeyStats.Properties.Strings.Battery_StatusCharging,
+                    PeripheralPowerState.Full => KeyStats.Properties.Strings.Battery_StatusFull,
+                    PeripheralPowerState.Sleeping => KeyStats.Properties.Strings.Battery_StatusSleeping,
+                    PeripheralPowerState.Offline => KeyStats.Properties.Strings.Battery_StatusOffline,
+                    _ => string.Empty
+                };
+
+                var accent = dev.IsOffline
+                    ? mutedBrush
+                    : (dev.IsCharging || dev.IsFull)
+                        ? chargingBrush
+                        : isLow
+                            ? lowBrush
+                            : defaultAccent;
+
+                PeripheralBatteryItems.Add(new PeripheralBatteryItem
+                {
+                    Id = dev.Id,
+                    Name = dev.Name,
+                    KindGlyph = dev.KindGlyph,
+                    ConnectionBadge = dev.ConnectionBadge,
+                    BatteryText = dev.DisplayBatteryText,
+                    BatteryRatio = dev.HasBatteryReading ? Math.Max(0.0, Math.Min(1.0, dev.BatteryPercent / 100.0)) : 0.0,
+                    StatusText = statusText,
+                    PartsSummary = dev.PartsSummary,
+                    IsCharging = dev.IsCharging,
+                    IsLowBattery = isLow,
+                    IsPinned = service.IsDevicePinned(dev.Id),
+                    BatteryBrush = accent,
+                    TooltipText = dev.BuildTooltipText()
+                });
+            }
+        }
+
+        HasPeripheralBatteryItems = PeripheralBatteryItems.Count > 0;
+        OnPropertyChanged(nameof(IsPeripheralBatteryEmpty));
+    }
+
     public void Cleanup()
     {
         StatsManager.Instance.StatsChanged -= OnStatsChanged;
+        PeripheralBatteryService.Instance.DevicesChanged -= OnPeripheralDevicesChanged;
+        PeripheralBatteryService.Instance.RefreshStateChanged -= OnPeripheralRefreshStateChanged;
         _refresher.Close();
     }
 

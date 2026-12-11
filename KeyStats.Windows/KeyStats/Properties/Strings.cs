@@ -263,4 +263,26 @@ public static class Strings
     public static string Confirm_DefaultMessage => Get(nameof(Confirm_DefaultMessage));
     public static string Confirm_DefaultTitle => Get(nameof(Confirm_DefaultTitle));
     public static string Confirm_DefaultConfirm => Get(nameof(Confirm_DefaultConfirm));
+
+    public static string Battery_SectionHeader => Get(nameof(Battery_SectionHeader));
+    public static string Battery_RefreshTooltip => Get(nameof(Battery_RefreshTooltip));
+    public static string Battery_PinTooltip => Get(nameof(Battery_PinTooltip));
+    public static string Battery_UnpinTooltip => Get(nameof(Battery_UnpinTooltip));
+    public static string Battery_EmptyHint => Get(nameof(Battery_EmptyHint));
+    public static string Battery_StatusCharging => Get(nameof(Battery_StatusCharging));
+    public static string Battery_StatusFull => Get(nameof(Battery_StatusFull));
+    public static string Battery_StatusSleeping => Get(nameof(Battery_StatusSleeping));
+    public static string Battery_StatusOffline => Get(nameof(Battery_StatusOffline));
+    public static string Notif_LowBatteryTitle => Get(nameof(Notif_LowBatteryTitle));
+    public static string Notif_LowBatteryBodyFormat => Get(nameof(Notif_LowBatteryBodyFormat));
+    public static string Settings_PeripheralBattery => Get(nameof(Settings_PeripheralBattery));
+    public static string Settings_PeripheralBatteryDesc => Get(nameof(Settings_PeripheralBatteryDesc));
+    public static string Settings_PeripheralBatteryEnable => Get(nameof(Settings_PeripheralBatteryEnable));
+    public static string Settings_TaskbarBatteryCapsule => Get(nameof(Settings_TaskbarBatteryCapsule));
+    public static string Settings_TaskbarBatteryMonitor => Get(nameof(Settings_TaskbarBatteryMonitor));
+    public static string Settings_TaskbarBatteryMonitor_Primary => Get(nameof(Settings_TaskbarBatteryMonitor_Primary));
+    public static string Settings_TaskbarBatteryMonitor_ItemFormat => Get(nameof(Settings_TaskbarBatteryMonitor_ItemFormat));
+    public static string Settings_TaskbarBatteryMonitor_PrimarySuffix => Get(nameof(Settings_TaskbarBatteryMonitor_PrimarySuffix));
+    public static string Settings_LowBatteryNotify => Get(nameof(Settings_LowBatteryNotify));
+    public static string Settings_LowBatteryThreshold => Get(nameof(Settings_LowBatteryThreshold));
 }

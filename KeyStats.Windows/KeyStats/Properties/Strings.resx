@@ -308,4 +308,27 @@
   <data name="Confirm_DefaultMessage" xml:space="preserve"><value>Are you sure you want to perform this action?</value></data>
   <data name="Confirm_DefaultTitle" xml:space="preserve"><value>Confirm</value></data>
   <data name="Confirm_DefaultConfirm" xml:space="preserve"><value>OK</value></data>
+
+  <!-- Peripheral Battery -->
+  <data name="Battery_SectionHeader" xml:space="preserve"><value>Peripheral Battery</value></data>
+  <data name="Battery_RefreshTooltip" xml:space="preserve"><value>Refresh peripheral battery levels</value></data>
+  <data name="Battery_PinTooltip" xml:space="preserve"><value>Pin to taskbar capsule</value></data>
+  <data name="Battery_UnpinTooltip" xml:space="preserve"><value>Unpin from taskbar capsule</value></data>
+  <data name="Battery_EmptyHint" xml:space="preserve"><value>No supported wireless peripherals detected</value></data>
+  <data name="Battery_StatusCharging" xml:space="preserve"><value>Charging</value></data>
+  <data name="Battery_StatusFull" xml:space="preserve"><value>Full</value></data>
+  <data name="Battery_StatusSleeping" xml:space="preserve"><value>Sleeping</value></data>
+  <data name="Battery_StatusOffline" xml:space="preserve"><value>Offline</value></data>
+  <data name="Notif_LowBatteryTitle" xml:space="preserve"><value>Low Peripheral Battery</value></data>
+  <data name="Notif_LowBatteryBodyFormat" xml:space="preserve"><value>{0} is at {1}% battery. Please charge soon.</value></data>
+  <data name="Settings_PeripheralBattery" xml:space="preserve"><value>Peripheral Battery</value></data>
+  <data name="Settings_PeripheralBatteryDesc" xml:space="preserve"><value>Monitor 2.4G/Bluetooth peripheral battery levels and display capsules on the taskbar.</value></data>
+  <data name="Settings_PeripheralBatteryEnable" xml:space="preserve"><value>Enable peripheral battery monitoring</value></data>
+  <data name="Settings_TaskbarBatteryCapsule" xml:space="preserve"><value>Show taskbar battery capsule</value></data>
+  <data name="Settings_TaskbarBatteryMonitor" xml:space="preserve"><value>Display monitor</value></data>
+  <data name="Settings_TaskbarBatteryMonitor_Primary" xml:space="preserve"><value>Auto (Primary monitor)</value></data>
+  <data name="Settings_TaskbarBatteryMonitor_ItemFormat" xml:space="preserve"><value>Display {0}{1} ({2}×{3})</value></data>
+  <data name="Settings_TaskbarBatteryMonitor_PrimarySuffix" xml:space="preserve"><value> · Primary</value></data>
+  <data name="Settings_LowBatteryNotify" xml:space="preserve"><value>Low battery notification</value></data>
+  <data name="Settings_LowBatteryThreshold" xml:space="preserve"><value>Threshold (%)</value></data>
 </root>
