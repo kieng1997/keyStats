@@ -175,9 +175,13 @@ public sealed class PeripheralBatteryTests
     [TestMethod]
     public void AppSettings_PeripheralBatterySettings_PersistAndSnapshotDetached()
     {
+        // Default must be disabled so peripheral scanning is completely opt-in.
+        var defaults = new AppSettings();
+        Assert.IsFalse(defaults.PeripheralBatteryEnabled);
+
         var settings = new AppSettings
         {
-            PeripheralBatteryEnabled = false,
+            PeripheralBatteryEnabled = true,
             TaskbarBatteryCapsuleEnabled = false,
             TaskbarBatteryMonitorDeviceName = @"\\.\DISPLAY2",
             LowBatteryNotificationEnabled = true,
@@ -192,7 +196,7 @@ public sealed class PeripheralBatteryTests
 
         var json = JsonSerializer.Serialize(snap);
         var roundTrip = JsonSerializer.Deserialize<AppSettings>(json)!;
-        Assert.IsFalse(roundTrip.PeripheralBatteryEnabled);
+        Assert.IsTrue(roundTrip.PeripheralBatteryEnabled);
         Assert.IsFalse(roundTrip.TaskbarBatteryCapsuleEnabled);
         Assert.AreEqual(@"\\.\DISPLAY2", roundTrip.TaskbarBatteryMonitorDeviceName);
         Assert.IsTrue(roundTrip.LowBatteryNotificationEnabled);

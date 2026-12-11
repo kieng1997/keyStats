@@ -326,7 +326,7 @@
   <data name="Notif_LowBatteryTitle" xml:space="preserve"><value>外設低電量提醒</value></data>
   <data name="Notif_LowBatteryBodyFormat" xml:space="preserve"><value>{0} 電量僅剩 {1}%，請及時充電。</value></data>
   <data name="Settings_PeripheralBattery" xml:space="preserve"><value>外設電量</value></data>
-  <data name="Settings_PeripheralBatteryDesc" xml:space="preserve"><value>監控 2.4G / 藍牙無線外設電量，並在工作列顯示電量膠囊。</value></data>
+  <data name="Settings_PeripheralBatteryDesc" xml:space="preserve"><value>監控 2.4G / 藍牙無線外設電量並在工作列顯示膠囊。預設關閉；關閉後完全停止外設掃描且不載入外設模組，零背景佔用。</value></data>
   <data name="Settings_PeripheralBatteryEnable" xml:space="preserve"><value>啟用外設電量監控</value></data>
   <data name="Settings_TaskbarBatteryCapsule" xml:space="preserve"><value>顯示工作列電量膠囊</value></data>
   <data name="Settings_TaskbarBatteryMonitor" xml:space="preserve"><value>顯示螢幕</value></data>

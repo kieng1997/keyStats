@@ -25,7 +25,10 @@ namespace KeyStats.Views;
 /// </summary>
 public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 {
+    private const int GwlStyle = -16;
     private const int GwlExStyle = -20;
+    private const int GwlHwndParent = -8;
+    private const int WsPopup = unchecked((int)0x80000000);
     private const int WsExTopMost = 0x00000008;
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
@@ -65,9 +68,12 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 
     private TaskbarPlacementInfo? _lastPlacement;
     private string _lastRenderSignature = string.Empty;
+    private IntPtr _boundOwnerTaskbar;
     private int _probeInFlight;
     private bool _disposed;
     private bool _allowClose;
+
+    public bool IsDisposedOrClosed => _disposed;
 
     public sealed class CapsuleItem
     {
@@ -91,6 +97,7 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 
         SourceInitialized += OnSourceInitialized;
         Closing += OnClosing;
+        Closed += OnClosed;
         SizeChanged += OnSizeChanged;
 
         _winEventDelegate = OnForegroundWindowChanged;
@@ -123,14 +130,76 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)
         {
-            // Keep WS_EX_TOPMOST (matching Octans' CreateWindowExW) so the capsule lives in the
-            // same topmost band as Shell_TrayWnd and is never pushed behind the taskbar when the
-            // user clicks or double-clicks the taskbar; FindInsertAfterTaskbar keeps it below
-            // higher topmost overlays like screenshot tools and the Start menu.
+            int style = GetWindowLong(hwnd, GwlStyle);
+            SetWindowLong(hwnd, GwlStyle, style | WsPopup);
+
             int exStyle = GetWindowLong(hwnd, GwlExStyle);
             SetWindowLong(hwnd, GwlExStyle, exStyle | WsExToolWindow | WsExNoActivate | WsExTopMost);
             _hwndSource = HwndSource.FromHwnd(hwnd);
             _hwndSource?.AddHook(WndProcHook);
+
+            if (_lastPlacement.HasValue)
+            {
+                BindOwnerToTaskbar(hwnd, _lastPlacement.Value.TaskbarHandle);
+            }
+        }
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _disposed = true;
+        _boundOwnerTaskbar = IntPtr.Zero;
+        _maintenanceTimer.Stop();
+        ReleaseTaskbarThreadHooks();
+        if (_fgHook != IntPtr.Zero)
+        {
+            UnhookWinEvent(_fgHook);
+            _fgHook = IntPtr.Zero;
+        }
+    }
+
+    /// <summary>
+    /// Sets GWLP_HWNDPARENT (Win32 Owner, NOT child SetParent) to the target taskbar HWND
+    /// (Shell_TrayWnd or Shell_SecondaryTrayWnd). Windows kernel Z-order guarantees that an
+    /// owned window ALWAYS stays atomically above its owner on every single/double click,
+    /// eliminating secondary-taskbar flicker while still letting fullscreen overlays and
+    /// screenshot tools sit above the taskbar+capsule group.
+    /// </summary>
+    private void BindOwnerToTaskbar(IntPtr selfHwnd, IntPtr barHwnd)
+    {
+        if (selfHwnd == IntPtr.Zero || barHwnd == IntPtr.Zero || _boundOwnerTaskbar == barHwnd)
+        {
+            return;
+        }
+
+        try
+        {
+            SetWindowLongPtr(selfHwnd, GwlHwndParent, barHwnd);
+            _boundOwnerTaskbar = barHwnd;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to bind capsule owner to taskbar: {ex.Message}");
+        }
+    }
+
+    private void UnbindOwnerFromTaskbar(IntPtr selfHwnd)
+    {
+        if (selfHwnd == IntPtr.Zero || _boundOwnerTaskbar == IntPtr.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            SetWindowLongPtr(selfHwnd, GwlHwndParent, IntPtr.Zero);
+        }
+        catch (Exception)
+        {
+        }
+        finally
+        {
+            _boundOwnerTaskbar = IntPtr.Zero;
         }
     }
 
@@ -475,6 +544,8 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 
         if (selfHwnd == IntPtr.Zero) return;
 
+        BindOwnerToTaskbar(selfHwnd, p.TaskbarHandle);
+
         UpdateLayout();
         var source = PresentationSource.FromVisual(this);
         double windowScaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? targetScale;
@@ -682,10 +753,13 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         ThemeManager.Instance.ThemeChanged -= OnThemeChanged;
         SourceInitialized -= OnSourceInitialized;
         Closing -= OnClosing;
+        Closed -= OnClosed;
         SizeChanged -= OnSizeChanged;
 
         try
         {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            UnbindOwnerFromTaskbar(hwnd);
             Close();
         }
         catch (Exception)
@@ -735,6 +809,19 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
+    private static extern IntPtr SetWindowLong32(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    private static IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong)
+    {
+        return IntPtr.Size == 8
+            ? SetWindowLongPtr64(hWnd, nIndex, dwNewLong)
+            : SetWindowLong32(hWnd, nIndex, dwNewLong);
+    }
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

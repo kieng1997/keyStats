@@ -224,7 +224,7 @@ public class AppSettings
     public string? DesktopPetPresetId { get; set; }
 
     [JsonPropertyName("peripheralBatteryEnabled")]
-    public bool PeripheralBatteryEnabled { get; set; } = true;
+    public bool PeripheralBatteryEnabled { get; set; } = false;
 
     [JsonPropertyName("taskbarBatteryCapsuleEnabled")]
     public bool TaskbarBatteryCapsuleEnabled { get; set; } = true;

@@ -404,8 +404,6 @@ public partial class App : System.Windows.Application
 
     private void InitializePeripheralBattery()
     {
-        _deviceHotplugMonitor = new DeviceHotplugMonitor();
-        _deviceHotplugMonitor.DeviceChanged += (_, _) => PeripheralBatteryService.Instance.NotifyHotplugChanged();
         ApplyPeripheralBatterySettings();
     }
 
@@ -418,13 +416,32 @@ public partial class App : System.Windows.Application
         }
 
         var settings = StatsManager.Instance.Settings;
+        if (!settings.PeripheralBatteryEnabled)
+        {
+            // Fully tear down all peripheral monitoring resources so zero scanning/hooks/DLL calls occur.
+            _taskbarBatteryCapsuleWindow?.Dispose();
+            _taskbarBatteryCapsuleWindow = null;
+            _peripheralBatteryPopupWindow?.Dispose();
+            _peripheralBatteryPopupWindow = null;
+            _deviceHotplugMonitor?.Dispose();
+            _deviceHotplugMonitor = null;
+            PeripheralBatteryService.Instance.Stop();
+            return;
+        }
+
+        if (_deviceHotplugMonitor == null)
+        {
+            _deviceHotplugMonitor = new DeviceHotplugMonitor();
+            _deviceHotplugMonitor.DeviceChanged += (_, _) => PeripheralBatteryService.Instance.NotifyHotplugChanged();
+        }
+
         PeripheralBatteryService.Instance.ApplySettings();
 
-        bool wantCapsule = settings.PeripheralBatteryEnabled && settings.TaskbarBatteryCapsuleEnabled;
-        if (wantCapsule)
+        if (settings.TaskbarBatteryCapsuleEnabled)
         {
-            if (_taskbarBatteryCapsuleWindow == null)
+            if (_taskbarBatteryCapsuleWindow == null || _taskbarBatteryCapsuleWindow.IsDisposedOrClosed)
             {
+                _taskbarBatteryCapsuleWindow?.Dispose();
                 _taskbarBatteryCapsuleWindow = new TaskbarBatteryCapsuleWindow();
             }
             else
@@ -436,12 +453,6 @@ public partial class App : System.Windows.Application
         {
             _taskbarBatteryCapsuleWindow.Dispose();
             _taskbarBatteryCapsuleWindow = null;
-        }
-
-        if (!settings.PeripheralBatteryEnabled && _peripheralBatteryPopupWindow != null)
-        {
-            _peripheralBatteryPopupWindow.Dispose();
-            _peripheralBatteryPopupWindow = null;
         }
     }
 
@@ -838,7 +849,10 @@ public partial class App : System.Windows.Application
                 break;
             case PowerModes.Resume:
                 ScheduleResumeRecovery("power_resume");
-                PeripheralBatteryService.Instance.NotifySystemResume();
+                if (StatsManager.Instance.Settings.PeripheralBatteryEnabled)
+                {
+                    PeripheralBatteryService.Instance.NotifySystemResume();
+                }
                 break;
         }
     }
@@ -936,6 +950,12 @@ public partial class App : System.Windows.Application
         // Close any stale popup/owner left open across a desktop or session change.
         _trayContextMenuHost?.Dispose();
         _trayContextMenuHost = new TrayContextMenuHost(CreateContextMenu());
+        if (StatsManager.Instance.Settings.PeripheralBatteryEnabled &&
+            StatsManager.Instance.Settings.TaskbarBatteryCapsuleEnabled)
+        {
+            // Recreate or refresh taskbar capsule if Explorer restarted and destroyed the previous taskbar owner.
+            ApplyPeripheralBatterySettings();
+        }
 
         if (_trayRecoveryTimer == null)
         {
