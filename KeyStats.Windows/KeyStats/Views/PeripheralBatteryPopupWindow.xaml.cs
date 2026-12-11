@@ -84,6 +84,8 @@ public partial class PeripheralBatteryPopupWindow : Window, IDisposable
         public Brush CardBorderBrush { get; set; } = Brushes.Transparent;
         public Thickness CardBorderThickness { get; set; } = new(1);
         public Brush PinBrush { get; set; } = Brushes.Gray;
+        public Brush PrimaryTextBrush { get; set; } = Brushes.Black;
+        public double ContentOpacity { get; set; } = 1.0;
         public string TooltipText { get; set; } = string.Empty;
     }
 
@@ -242,6 +244,8 @@ public partial class PeripheralBatteryPopupWindow : Window, IDisposable
             : Color.FromArgb(0x22, 0x00, 0x00, 0x00));
         var neutralBorder = Application.Current?.TryFindResource("DividerBrush") as Brush
             ?? new SolidColorBrush(Color.FromArgb(0x33, 0x80, 0x80, 0x80));
+        var primaryText = Application.Current?.TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.Black;
+        var secondaryText = Application.Current?.TryFindResource("TextSecondaryBrush") as Brush ?? Brushes.Gray;
         var mutedPin = Application.Current?.TryFindResource("TextTertiaryBrush") as Brush ?? Brushes.Gray;
         trackBrush.Freeze();
 
@@ -254,6 +258,7 @@ public partial class PeripheralBatteryPopupWindow : Window, IDisposable
             if (isPinned) pinnedCount++;
 
             var zone = BatteryColorHelper.Classify(dev, settings.LowBatteryThreshold);
+            bool isDimmed = zone == BatteryLevelZone.Sleeping || zone == BatteryLevelZone.Unknown;
             var accentBrush = BatteryColorHelper.CreateAccentBrush(zone, isDark);
             var cardBorderBrush = isPinned
                 ? BatteryColorHelper.CreateSoftBorderBrush(zone, isDark)
@@ -283,6 +288,8 @@ public partial class PeripheralBatteryPopupWindow : Window, IDisposable
                 CardBorderBrush = cardBorderBrush,
                 CardBorderThickness = isPinned ? new Thickness(1.4) : new Thickness(1.0),
                 PinBrush = isPinned ? accentBrush : mutedPin,
+                PrimaryTextBrush = isDimmed ? secondaryText : primaryText,
+                ContentOpacity = isDimmed ? 0.65 : 1.0,
                 TooltipText = $"{dev.BuildTooltipText()}\n{KeyStats.Properties.Strings.Battery_DoubleClickRenameHint}"
             });
         }

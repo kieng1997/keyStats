@@ -261,6 +261,7 @@ public sealed class PeripheralBatteryTests
         Assert.AreEqual(BatteryLevelZone.Red, BatteryColorHelper.Classify(MakeDev(20)));
         Assert.AreEqual(BatteryLevelZone.Red, BatteryColorHelper.Classify(MakeDev(8)));
         Assert.AreEqual(BatteryLevelZone.Green, BatteryColorHelper.Classify(MakeDev(10, PeripheralPowerState.Charging)));
+        Assert.AreEqual(BatteryLevelZone.Sleeping, BatteryColorHelper.Classify(MakeDev(100, PeripheralPowerState.Sleeping)));
         Assert.AreEqual(BatteryLevelZone.Unknown, BatteryColorHelper.Classify(MakeDev(-1)));
         Assert.AreEqual(BatteryLevelZone.Unknown, BatteryColorHelper.Classify(MakeDev(80, PeripheralPowerState.Offline)));
     }

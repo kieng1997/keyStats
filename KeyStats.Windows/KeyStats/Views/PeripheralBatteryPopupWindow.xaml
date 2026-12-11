@@ -163,7 +163,7 @@
                                                    Foreground="{Binding PinBrush}"/>
                                     </Button>
 
-                                    <StackPanel HorizontalAlignment="Center" Margin="0,2,0,0">
+                                    <StackPanel HorizontalAlignment="Center" Margin="0,2,0,0" Opacity="{Binding ContentOpacity}">
                                         <!-- Circular battery ring + device icon -->
                                         <Grid Width="54" Height="54" HorizontalAlignment="Center" Margin="0,2,0,8">
                                             <controls:BatteryRingProgress IsCapsule="False"
@@ -175,7 +175,7 @@
                                                 <TextBlock Text="{Binding KindGlyph}"
                                                            FontFamily="Segoe MDL2 Assets"
                                                            FontSize="20"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           Foreground="{Binding PrimaryTextBrush}"
                                                            VerticalAlignment="Center"/>
                                                 <TextBlock Text="&#xE945;"
                                                            FontFamily="Segoe MDL2 Assets"
@@ -192,7 +192,7 @@
                                                    FontSize="21"
                                                    FontWeight="SemiBold"
                                                    Typography.NumeralAlignment="Tabular"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   Foreground="{Binding PrimaryTextBrush}"
                                                    HorizontalAlignment="Center"/>
 
                                         <!-- Device name (double-click to rename inline) -->

@@ -7,6 +7,7 @@ namespace KeyStats.Helpers;
 public enum BatteryLevelZone
 {
     Unknown = 0,
+    Sleeping,
     Green,
     Orange,
     Red
@@ -26,6 +27,11 @@ public static class BatteryColorHelper
         if (device == null || device.IsOffline || !device.HasBatteryReading)
         {
             return BatteryLevelZone.Unknown;
+        }
+
+        if (device.IsSleeping)
+        {
+            return BatteryLevelZone.Sleeping;
         }
 
         if (device.IsCharging || device.IsFull)
@@ -54,7 +60,8 @@ public static class BatteryColorHelper
             BatteryLevelZone.Green => isDark ? Color.FromRgb(0x2E, 0xCC, 0x71) : Color.FromRgb(0x22, 0xC5, 0x5E),
             BatteryLevelZone.Orange => isDark ? Color.FromRgb(0xFB, 0x92, 0x3C) : Color.FromRgb(0xF5, 0x9E, 0x0B),
             BatteryLevelZone.Red => isDark ? Color.FromRgb(0xF8, 0x71, 0x71) : Color.FromRgb(0xEF, 0x44, 0x44),
-            _ => isDark ? Color.FromRgb(0x71, 0x71, 0x7A) : Color.FromRgb(0x9C, 0xA3, 0xAF)
+            BatteryLevelZone.Sleeping => isDark ? Color.FromRgb(0x71, 0x71, 0x7A) : Color.FromRgb(0x9C, 0xA3, 0xAF),
+            _ => isDark ? Color.FromRgb(0x63, 0x63, 0x6B) : Color.FromRgb(0xB0, 0xB7, 0xC3)
         };
     }
 

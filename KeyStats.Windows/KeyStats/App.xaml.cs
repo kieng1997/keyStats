@@ -26,6 +26,7 @@ public partial class App : System.Windows.Application
     private TrayIconHost? _trayIcon;
     private TrayIconViewModel? _trayIconViewModel;
     private TrayContextMenuHost? _trayContextMenuHost;
+    private TrayContextMenuHost? _transientContextMenuHost;
     private DispatcherTimer? _trayRecoveryTimer;
     private int _trayRecoveryAttempts;
     private const int TrayRecoveryMaxAttempts = 10;
@@ -456,6 +457,19 @@ public partial class App : System.Windows.Application
         _peripheralBatteryPopupWindow.ToggleAt(anchorX, anchorY, placement);
     }
 
+    internal void ShowTransientContextMenuAtCursor(ContextMenu menu)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => ShowTransientContextMenuAtCursor(menu)));
+            return;
+        }
+
+        _transientContextMenuHost?.Dispose();
+        _transientContextMenuHost = new TrayContextMenuHost(menu);
+        _transientContextMenuHost.ShowAtCursor();
+    }
+
     public void ShowMainWindow()
     {
         _trayIconViewModel?.ShowMainWindow();
@@ -660,6 +674,8 @@ public partial class App : System.Windows.Application
         }
         _trayContextMenuHost?.Dispose();
         _trayContextMenuHost = null;
+        _transientContextMenuHost?.Dispose();
+        _transientContextMenuHost = null;
         if (_trayIcon != null)
         {
             _trayIcon.MouseClick -= OnTrayIconMouseClick;
@@ -1061,23 +1077,35 @@ public partial class App : System.Windows.Application
                 _hostWindow.Show();
             }
 
-            // Convert physical pixels to WPF device-independent pixels (DIPs).
-            // Forms.Control.MousePosition returns physical pixels, but WPF
-            // Window.Left/Top expect DIPs. Without this conversion the menu
-            // lands at the wrong position on high-DPI displays.
-            var source = PresentationSource.FromVisual(_hostWindow);
-            var dpiScaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-            var dpiScaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
-            _hostWindow.Left = cursor.X / dpiScaleX;
-            _hostWindow.Top = cursor.Y / dpiScaleY;
+            // Convert physical pixels to WPF device-independent pixels (DIPs) using the monitor
+            // under the cursor, then snap via Win32 SetWindowPos so negative coordinates and
+            // mixed-DPI secondary monitors position the context menu accurately.
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(_hostWindow).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                SetHostWindowPos(hwnd, IntPtr.Zero, cursor.X, cursor.Y, 1, 1, 0x0004 | 0x0010);
+            }
+            else
+            {
+                var source = PresentationSource.FromVisual(_hostWindow);
+                var dpiScaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+                var dpiScaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+                _hostWindow.Left = cursor.X / dpiScaleX;
+                _hostWindow.Top = cursor.Y / dpiScaleY;
+            }
 
             _hostWindow.Activate();
             _menu.PlacementTarget = _hostWindow.Anchor;
-            _menu.Placement = PlacementMode.Bottom;
+            _menu.Placement = PlacementMode.MousePoint;
             _menu.HorizontalOffset = 0;
             _menu.VerticalOffset = 0;
             _menu.IsOpen = true;
         }
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowPos")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetHostWindowPos(
+            IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
         public void Dispose()
         {
