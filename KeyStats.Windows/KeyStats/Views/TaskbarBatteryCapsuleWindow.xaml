@@ -2,6 +2,7 @@
         x:Class="KeyStats.Views.TaskbarBatteryCapsuleWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:KeyStats.Views.Controls"
         Title="KeyStatsTaskbarBatteryCapsule"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -21,41 +22,45 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
             <DataTemplate>
-                <Border x:Name="CapsuleBorder"
-                        Height="26"
-                        MinWidth="66"
-                        CornerRadius="13"
-                        Padding="9,0,9,0"
-                        Margin="0,0,4,0"
-                        Background="{Binding BackgroundBrush}"
-                        BorderBrush="{Binding BorderBrush}"
-                        BorderThickness="1"
-                        Cursor="Hand"
-                        ToolTip="{Binding TooltipText}"
-                        MouseLeftButtonUp="Capsule_MouseLeftButtonUp"
-                        MouseRightButtonUp="Capsule_MouseRightButtonUp">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                        <TextBlock Text="{Binding KindGlyph}"
-                                   FontFamily="Segoe MDL2 Assets"
-                                   FontSize="12"
-                                   Foreground="{Binding IconBrush}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,4,0"/>
-                        <TextBlock Text="&#xE945;"
-                                   FontFamily="Segoe MDL2 Assets"
-                                   FontSize="9.5"
-                                   Foreground="{Binding AccentBrush}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,2,0"
-                                   Visibility="{Binding IsCharging, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                        <TextBlock Text="{Binding BatteryText}"
-                                   FontSize="11.5"
-                                   FontWeight="SemiBold"
-                                   Typography.NumeralAlignment="Tabular"
-                                   Foreground="{Binding TextBrush}"
-                                   VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Border>
+                <Grid Height="27"
+                      MinWidth="68"
+                      Margin="0,0,5,0"
+                      Cursor="Hand"
+                      ToolTip="{Binding TooltipText}"
+                      MouseLeftButtonUp="Capsule_MouseLeftButtonUp"
+                      MouseRightButtonUp="Capsule_MouseRightButtonUp">
+                    <Border CornerRadius="13.5"
+                            Background="{Binding BackgroundBrush}"
+                            Padding="10,0,10,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="{Binding KindGlyph}"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       FontSize="12"
+                                       Foreground="{Binding IconBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,4,0"/>
+                            <TextBlock Text="&#xE945;"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       FontSize="9.5"
+                                       Foreground="{Binding RingBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,2,0"
+                                       Visibility="{Binding IsCharging, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                            <TextBlock Text="{Binding BatteryText}"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{Binding TextBrush}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <controls:BatteryRingProgress IsCapsule="True"
+                                                  IsHitTestVisible="False"
+                                                  Ratio="{Binding BatteryRatio}"
+                                                  StrokeThickness="1.8"
+                                                  ProgressBrush="{Binding RingBrush}"
+                                                  TrackBrush="{Binding RingTrackBrush}"/>
+                </Grid>
             </DataTemplate>
         </ItemsControl.ItemTemplate>
     </ItemsControl>

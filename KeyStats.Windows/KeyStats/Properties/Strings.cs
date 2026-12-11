@@ -269,6 +269,9 @@ public static class Strings
     public static string Battery_PinTooltip => Get(nameof(Battery_PinTooltip));
     public static string Battery_UnpinTooltip => Get(nameof(Battery_UnpinTooltip));
     public static string Battery_DoubleClickRenameHint => Get(nameof(Battery_DoubleClickRenameHint));
+    public static string Battery_DeviceCountFormat => Get(nameof(Battery_DeviceCountFormat));
+    public static string Battery_PinnedFooterFormat => Get(nameof(Battery_PinnedFooterFormat));
+    public static string Battery_AutoFooterFormat => Get(nameof(Battery_AutoFooterFormat));
     public static string Battery_EmptyHint => Get(nameof(Battery_EmptyHint));
     public static string Battery_StatusCharging => Get(nameof(Battery_StatusCharging));
     public static string Battery_StatusFull => Get(nameof(Battery_StatusFull));

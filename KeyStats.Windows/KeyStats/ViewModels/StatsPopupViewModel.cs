@@ -710,16 +710,13 @@ public class StatsPopupViewModel : ViewModelBase
         if (showSection)
         {
             var threshold = settings.LowBatteryThreshold;
-            var defaultAccent = Application.Current?.TryFindResource("AccentBrush") as Brush
-                ?? new SolidColorBrush(Color.FromRgb(0x2F, 0x80, 0xED));
-            var chargingBrush = new SolidColorBrush(Color.FromRgb(0x2E, 0xA0, 0x43));
-            var lowBrush = new SolidColorBrush(Color.FromRgb(0xE0, 0x52, 0x52));
+            var isDark = ThemeManager.Instance.IsDarkTheme;
             var mutedBrush = Application.Current?.TryFindResource("TextTertiaryBrush") as Brush ?? Brushes.Gray;
 
             foreach (var dev in devices)
             {
-                var isLow = dev.HasBatteryReading && !dev.IsCharging && !dev.IsOffline &&
-                            (dev.IsLowBattery || dev.BatteryPercent <= threshold);
+                var zone = BatteryColorHelper.Classify(dev, threshold);
+                var isLow = zone == BatteryLevelZone.Red;
                 var statusText = dev.PowerState switch
                 {
                     PeripheralPowerState.Charging => KeyStats.Properties.Strings.Battery_StatusCharging,
@@ -731,11 +728,7 @@ public class StatsPopupViewModel : ViewModelBase
 
                 var accent = dev.IsOffline
                     ? mutedBrush
-                    : (dev.IsCharging || dev.IsFull)
-                        ? chargingBrush
-                        : isLow
-                            ? lowBrush
-                            : defaultAccent;
+                    : BatteryColorHelper.CreateAccentBrush(zone, isDark);
 
                 bool keepEditing = editingId != null && string.Equals(editingId, dev.Id, StringComparison.Ordinal);
                 var tip = $"{dev.BuildTooltipText()}\n{KeyStats.Properties.Strings.Battery_DoubleClickRenameHint}";

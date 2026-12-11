@@ -38,6 +38,7 @@ public partial class App : System.Windows.Application
     private KeyHistoryWindow? _keyHistoryWindow;
     private FloatingStatsWindow? _floatingStatsWindow;
     private TaskbarBatteryCapsuleWindow? _taskbarBatteryCapsuleWindow;
+    private PeripheralBatteryPopupWindow? _peripheralBatteryPopupWindow;
     private DeviceHotplugMonitor? _deviceHotplugMonitor;
     private MenuItem? _floatingStatsMenuItem;
     private DispatcherTimer? _floatingStatsVisibilityTimer;
@@ -435,6 +436,24 @@ public partial class App : System.Windows.Application
             _taskbarBatteryCapsuleWindow.Dispose();
             _taskbarBatteryCapsuleWindow = null;
         }
+
+        if (!settings.PeripheralBatteryEnabled && _peripheralBatteryPopupWindow != null)
+        {
+            _peripheralBatteryPopupWindow.Dispose();
+            _peripheralBatteryPopupWindow = null;
+        }
+    }
+
+    internal void TogglePeripheralBatteryPopup(int anchorX, int anchorY, TaskbarPlacementInfo? placement)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => TogglePeripheralBatteryPopup(anchorX, anchorY, placement)));
+            return;
+        }
+
+        _peripheralBatteryPopupWindow ??= new PeripheralBatteryPopupWindow();
+        _peripheralBatteryPopupWindow.ToggleAt(anchorX, anchorY, placement);
     }
 
     public void ShowMainWindow()
@@ -653,6 +672,8 @@ public partial class App : System.Windows.Application
         _floatingStatsWindow = null;
         _taskbarBatteryCapsuleWindow?.Dispose();
         _taskbarBatteryCapsuleWindow = null;
+        _peripheralBatteryPopupWindow?.Dispose();
+        _peripheralBatteryPopupWindow = null;
         _deviceHotplugMonitor?.Dispose();
         _deviceHotplugMonitor = null;
         PeripheralBatteryService.Instance.Stop();

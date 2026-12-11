@@ -315,6 +315,9 @@
   <data name="Battery_PinTooltip" xml:space="preserve"><value>Pin to taskbar capsule</value></data>
   <data name="Battery_UnpinTooltip" xml:space="preserve"><value>Unpin from taskbar capsule</value></data>
   <data name="Battery_DoubleClickRenameHint" xml:space="preserve"><value>Double-click to rename</value></data>
+  <data name="Battery_DeviceCountFormat" xml:space="preserve"><value>{0} device(s)</value></data>
+  <data name="Battery_PinnedFooterFormat" xml:space="preserve"><value>{0} pinned to taskbar</value></data>
+  <data name="Battery_AutoFooterFormat" xml:space="preserve"><value>Showing {0} device(s) · Pin to filter taskbar</value></data>
   <data name="Battery_EmptyHint" xml:space="preserve"><value>No supported wireless peripherals detected</value></data>
   <data name="Battery_StatusCharging" xml:space="preserve"><value>Charging</value></data>
   <data name="Battery_StatusFull" xml:space="preserve"><value>Full</value></data>

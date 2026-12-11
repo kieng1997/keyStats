@@ -315,6 +315,9 @@
   <data name="Battery_PinTooltip" xml:space="preserve"><value>固定到任务栏胶囊</value></data>
   <data name="Battery_UnpinTooltip" xml:space="preserve"><value>取消固定到任务栏胶囊</value></data>
   <data name="Battery_DoubleClickRenameHint" xml:space="preserve"><value>双击可重命名</value></data>
+  <data name="Battery_DeviceCountFormat" xml:space="preserve"><value>{0} 台设备</value></data>
+  <data name="Battery_PinnedFooterFormat" xml:space="preserve"><value>已固定 {0} 台到任务栏</value></data>
+  <data name="Battery_AutoFooterFormat" xml:space="preserve"><value>自动显示全部 {0} 台外设 · 点击图钉固定</value></data>
   <data name="Battery_EmptyHint" xml:space="preserve"><value>未检测到支持的无线外设</value></data>
   <data name="Battery_StatusCharging" xml:space="preserve"><value>充电中</value></data>
   <data name="Battery_StatusFull" xml:space="preserve"><value>已充满</value></data>

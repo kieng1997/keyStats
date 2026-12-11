@@ -42,9 +42,9 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
     private const uint WineventOutOfContext = 0x0000;
     private const uint WineventSkipOwnProcess = 0x0002;
 
-    private const int CapsuleDipWidth = 70;
-    private const int CapsuleDipHeight = 26;
-    private const int CapsuleDipGap = 4;
+    private const int CapsuleDipWidth = 72;
+    private const int CapsuleDipHeight = 27;
+    private const int CapsuleDipGap = 5;
 
     private readonly ObservableCollection<CapsuleItem> _items = new();
     private readonly DispatcherTimer _maintenanceTimer;
@@ -56,21 +56,20 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
     private int _probeInFlight;
     private bool _disposed;
     private bool _allowClose;
-    private int _lastX = int.MinValue;
-    private int _lastY = int.MinValue;
 
     public sealed class CapsuleItem
     {
         public string DeviceId { get; set; } = string.Empty;
         public string KindGlyph { get; set; } = "\uE964";
         public string BatteryText { get; set; } = "--";
+        public double BatteryRatio { get; set; }
         public bool IsCharging { get; set; }
         public string TooltipText { get; set; } = string.Empty;
         public Brush BackgroundBrush { get; set; } = Brushes.Transparent;
-        public Brush BorderBrush { get; set; } = Brushes.Transparent;
+        public Brush RingBrush { get; set; } = Brushes.Transparent;
+        public Brush RingTrackBrush { get; set; } = Brushes.Transparent;
         public Brush IconBrush { get; set; } = Brushes.White;
         public Brush TextBrush { get; set; } = Brushes.White;
-        public Brush AccentBrush { get; set; } = Brushes.White;
     }
 
     public TaskbarBatteryCapsuleWindow()
@@ -258,32 +257,23 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
             return;
         }
 
-        // Match the actual Windows taskbar light/dark theme (SystemUsesLightTheme) rather than only app theme.
         bool isDark = TaskbarSpaceProbe.IsSystemTaskbarDark();
         var bgBrush = new SolidColorBrush(isDark
-            ? Color.FromArgb(0xEB, 0x30, 0x30, 0x35)
-            : Color.FromArgb(0xF2, 0xF5, 0xF6, 0xF8));
-        var borderBrush = new SolidColorBrush(isDark
+            ? Color.FromArgb(0xEC, 0x2B, 0x2B, 0x30)
+            : Color.FromArgb(0xF5, 0xF5, 0xF6, 0xF8));
+        var trackBrush = new SolidColorBrush(isDark
             ? Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF)
-            : Color.FromArgb(0x1E, 0x00, 0x00, 0x00));
+            : Color.FromArgb(0x22, 0x00, 0x00, 0x00));
         var defaultTextBrush = new SolidColorBrush(isDark
             ? Color.FromRgb(0xF4, 0xF4, 0xF6)
             : Color.FromRgb(0x1F, 0x23, 0x28));
-        var chargingBrush = new SolidColorBrush(isDark
-            ? Color.FromRgb(0x4A, 0xDE, 0x80)
-            : Color.FromRgb(0x1A, 0x7F, 0x37));
-        var lowBrush = new SolidColorBrush(isDark
-            ? Color.FromRgb(0xF8, 0x71, 0x71)
-            : Color.FromRgb(0xD1, 0x24, 0x2F));
         var mutedBrush = new SolidColorBrush(isDark
             ? Color.FromRgb(0xA1, 0xA1, 0xAA)
             : Color.FromRgb(0x6E, 0x77, 0x81));
 
         bgBrush.Freeze();
-        borderBrush.Freeze();
+        trackBrush.Freeze();
         defaultTextBrush.Freeze();
-        chargingBrush.Freeze();
-        lowBrush.Freeze();
         mutedBrush.Freeze();
 
         int threshold = settings.LowBatteryThreshold;
@@ -291,28 +281,28 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         for (int i = 0; i < maxVisible; i++)
         {
             var dev = devices[i];
-            bool isLow = dev.HasBatteryReading && !dev.IsCharging && !dev.IsOffline &&
-                         (dev.IsLowBattery || dev.BatteryPercent <= threshold);
-            var accent = dev.IsCharging || dev.IsFull
-                ? chargingBrush
-                : isLow
-                    ? lowBrush
-                    : dev.IsSleeping
-                        ? mutedBrush
-                        : defaultTextBrush;
+            var zone = BatteryColorHelper.Classify(dev, threshold);
+            var ringBrush = BatteryColorHelper.CreateAccentBrush(zone, isDark);
+            double ratio = dev.HasBatteryReading
+                ? Math.Max(0.0, Math.Min(1.0, dev.BatteryPercent / 100.0))
+                : 0.0;
+
+            var iconBrush = dev.IsSleeping ? mutedBrush : (zone == BatteryLevelZone.Unknown ? mutedBrush : ringBrush);
+            var textBrush = zone == BatteryLevelZone.Red ? ringBrush : defaultTextBrush;
 
             _items.Add(new CapsuleItem
             {
                 DeviceId = dev.Id,
                 KindGlyph = dev.KindGlyph,
                 BatteryText = dev.DisplayBatteryText,
+                BatteryRatio = ratio,
                 IsCharging = dev.IsCharging,
                 TooltipText = dev.BuildTooltipText(),
                 BackgroundBrush = bgBrush,
-                BorderBrush = borderBrush,
-                IconBrush = accent,
-                TextBrush = isLow || dev.IsCharging ? accent : defaultTextBrush,
-                AccentBrush = accent
+                RingBrush = ringBrush,
+                RingTrackBrush = trackBrush,
+                IconBrush = iconBrush,
+                TextBrush = textBrush
             });
         }
     }
@@ -345,11 +335,17 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         double targetScale = p.Dpi / 96.0;
         if (targetScale <= 0) targetScale = 1.0;
 
-        if (!IsVisible)
+        // Compute initial estimated position BEFORE Show() so the window never flashes at BarRect.Left
+        // (which caused the capsule to jump onto the Start button after screenshot hide/show).
+        int estWidthPx = (int)Math.Ceiling((ActualWidth > 1 ? ActualWidth : _items.Count * (CapsuleDipWidth + CapsuleDipGap)) * targetScale);
+        int estHeightPx = (int)Math.Ceiling((ActualHeight > 1 ? ActualHeight : CapsuleDipHeight) * targetScale);
+        var (estX, estY) = ComputeTargetPixels(p, estWidthPx, estHeightPx, targetScale);
+
+        bool wasVisible = IsVisible;
+        if (!wasVisible)
         {
-            // Show off-activation near target monitor so PerMonitorV2 DPI settles before computing size.
-            Left = p.BarRect.Left / targetScale;
-            Top = p.BarRect.Top / targetScale;
+            Left = estX / targetScale;
+            Top = estY / targetScale;
             Show();
             selfHwnd = new WindowInteropHelper(this).Handle;
         }
@@ -367,41 +363,43 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
         double heightDip = ActualHeight > 1 ? ActualHeight : CapsuleDipHeight;
         int widthPx = (int)Math.Ceiling(widthDip * windowScaleX);
         int heightPx = (int)Math.Ceiling(heightDip * windowScaleY);
-        int gapPx = (int)Math.Ceiling(CapsuleDipGap * targetScale);
+        var (xPx, yPx) = ComputeTargetPixels(p, widthPx, heightPx, targetScale);
 
+        // Compare against the actual live HWND rect rather than a stale cached coordinate so any
+        // hide/show cycle or DPI transition always snaps back to the exact taskbar slot.
+        bool needMove = !wasVisible ||
+                        !GetWindowRect(selfHwnd, out var curRect) ||
+                        curRect.Left != xPx ||
+                        curRect.Top != yPx;
+        if (needMove)
+        {
+            SetWindowPos(selfHwnd, IntPtr.Zero, xPx, yPx, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+        }
+
+        EnsureAboveTaskbar(selfHwnd, p.TaskbarHandle);
+    }
+
+    private static (int X, int Y) ComputeTargetPixels(TaskbarPlacementInfo p, int widthPx, int heightPx, double targetScale)
+    {
+        int gapPx = (int)Math.Ceiling(CapsuleDipGap * targetScale);
         int xPx;
         int yPx;
+
         if (p.IsVertical)
         {
             xPx = p.BarRect.Left + (p.BarRect.Width - widthPx) / 2;
             yPx = p.SpaceEnd - gapPx - heightPx;
+            if (yPx < p.SpaceStart + gapPx) yPx = p.SpaceStart + gapPx;
         }
         else
         {
             xPx = p.SpaceEnd - gapPx - widthPx;
             yPx = p.BarRect.Top + (p.BarRect.Height - heightPx) / 2;
-        }
-
-        // Clamp strictly within the detected unoccupied span so capsules never overlap clock or app buttons.
-        if (p.IsVertical)
-        {
-            if (yPx < p.SpaceStart + gapPx) yPx = p.SpaceStart + gapPx;
-        }
-        else
-        {
             if (xPx < p.SpaceStart + gapPx) xPx = p.SpaceStart + gapPx;
             if (yPx < p.BarRect.Top) yPx = p.BarRect.Top;
         }
 
-        if (xPx != _lastX || yPx != _lastY)
-        {
-            _lastX = xPx;
-            _lastY = yPx;
-            // Move without disturbing Z-order.
-            SetWindowPos(selfHwnd, IntPtr.Zero, xPx, yPx, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
-        }
-
-        EnsureAboveTaskbar(selfHwnd, p.TaskbarHandle);
+        return (xPx, yPx);
     }
 
     /// <summary>
@@ -436,7 +434,22 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
 
     private void Capsule_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        App.CurrentApp?.ShowStatsPanel();
+        var selfHwnd = new WindowInteropHelper(this).Handle;
+        int anchorX;
+        int anchorY;
+        if (selfHwnd != IntPtr.Zero && GetWindowRect(selfHwnd, out var winRect))
+        {
+            anchorX = (winRect.Left + winRect.Right) / 2;
+            anchorY = winRect.Top;
+        }
+        else
+        {
+            var pt = Forms.Control.MousePosition;
+            anchorX = pt.X;
+            anchorY = pt.Y;
+        }
+
+        App.CurrentApp?.TogglePeripheralBatteryPopup(anchorX, anchorY, _lastPlacement);
     }
 
     private void Capsule_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
@@ -499,8 +512,6 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
     {
         if (_disposed) return;
         _lastPlacement = null;
-        _lastX = int.MinValue;
-        _lastY = int.MinValue;
         RebuildItems();
         TriggerAsyncProbe();
         RepositionAndEnsureZOrder();
@@ -568,6 +579,10 @@ public partial class TaskbarBatteryCapsuleWindow : Window, IDisposable
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(IntPtr hWnd, out TaskbarRect lpRect);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
