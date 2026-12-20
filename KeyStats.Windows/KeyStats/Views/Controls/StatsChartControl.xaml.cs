@@ -16,6 +16,11 @@ namespace KeyStats.Views.Controls;
 
 public partial class StatsChartControl : System.Windows.Controls.UserControl
 {
+    private const double YAxisLabelFontSize = 10;
+    private const double YAxisLabelGap = 4;
+    private const double HoverYAxisLabelGap = 2;
+    private const double HoverYAxisLabelPadding = 2;
+
     public static readonly DependencyProperty ChartDataProperty =
         DependencyProperty.Register(nameof(ChartData), typeof(IEnumerable), typeof(StatsChartControl),
             new PropertyMetadata(null, OnChartDataChanged));
@@ -180,10 +185,8 @@ public partial class StatsChartControl : System.Windows.Controls.UserControl
         var maxValue = data.Max(d => d.Value);
         if (maxValue <= 0) maxValue = 1;
 
-        // Calculate left padding dynamically based on the widest Y-axis label
-        var maxLabel = CreateLabel(FormatValue(maxValue), _textBrush, 10);
-        maxLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var leftPadding = Math.Max(36, maxLabel.DesiredSize.Width + 8);
+        var yAxisValues = new[] { 0.0, maxValue / 2, maxValue };
+        var leftPadding = MeasureLeftPadding(yAxisValues, data);
 
         const double rightPadding = 10;
         const double topPadding = 10;
@@ -203,7 +206,7 @@ public partial class StatsChartControl : System.Windows.Controls.UserControl
         DrawAxes(_plotLeft, _plotTop, _plotWidth, _plotHeight);
 
         // Draw axis labels
-        DrawAxisLabels(_plotLeft, _plotTop, _plotWidth, _plotHeight, maxValue, data);
+        DrawAxisLabels(_plotLeft, _plotTop, _plotWidth, _plotHeight, yAxisValues, data);
 
         // Draw chart
         if (ChartStyle == 0)
@@ -275,19 +278,46 @@ public partial class StatsChartControl : System.Windows.Controls.UserControl
         ChartCanvas.Children.Add(xAxis);
     }
 
-    private void DrawAxisLabels(double left, double top, double width, double height, double maxValue, List<ChartDataPoint> data)
+    private double MeasureLeftPadding(double[] yAxisValues, List<ChartDataPoint> data)
+    {
+        // Measure on the canvas so the probe inherits the rendered text settings and DPI.
+        var label = CreateLabel(string.Empty, _textBrush, YAxisLabelFontSize);
+        ChartCanvas.Children.Add(label);
+        var availableSize = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        double requiredWidth = 0;
+
+        foreach (var value in yAxisValues)
+        {
+            label.Text = FormatValue(value);
+            label.Measure(availableSize);
+            requiredWidth = Math.Max(requiredWidth, label.DesiredSize.Width + YAxisLabelGap);
+        }
+
+        // A smaller value can have a wider label when formatting switches units.
+        label.FontWeight = FontWeights.Bold;
+        foreach (var point in data)
+        {
+            label.Text = FormatValue(point.Value);
+            label.Measure(availableSize);
+            requiredWidth = Math.Max(requiredWidth,
+                label.DesiredSize.Width + 2 * HoverYAxisLabelPadding + HoverYAxisLabelGap);
+        }
+
+        ChartCanvas.Children.Remove(label);
+        return Math.Max(36, requiredWidth + 4);
+    }
+
+    private void DrawAxisLabels(double left, double top, double width, double height, double[] yAxisValues, List<ChartDataPoint> data)
     {
         // Y-axis labels
-        var yLabels = new[] { 0.0, maxValue / 2, maxValue };
-        for (int i = 0; i < yLabels.Length; i++)
+        for (int i = 0; i < yAxisValues.Length; i++)
         {
             var y = top + height - (height * i / 2);
-            var text = FormatValue(yLabels[i]);
-            var label = CreateLabel(text, _textBrush, 10);
-            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Canvas.SetLeft(label, left - label.DesiredSize.Width - 4);
-            Canvas.SetTop(label, y - label.DesiredSize.Height / 2);
+            var label = CreateLabel(FormatValue(yAxisValues[i]), _textBrush, YAxisLabelFontSize);
             ChartCanvas.Children.Add(label);
+            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(label, left - label.DesiredSize.Width - YAxisLabelGap);
+            Canvas.SetTop(label, y - label.DesiredSize.Height / 2);
         }
 
         // X-axis labels
@@ -302,10 +332,13 @@ public partial class StatsChartControl : System.Windows.Controls.UserControl
 
             var text = data[i].Date.ToString("M/d");
             var label = CreateLabel(text, _textBrush, 10);
-            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Canvas.SetLeft(label, x - label.DesiredSize.Width / 2);
-            Canvas.SetTop(label, top + height + 4);
             ChartCanvas.Children.Add(label);
+            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var labelLeft = Math.Max(0, Math.Min(
+                x - label.DesiredSize.Width / 2,
+                ChartCanvas.ActualWidth - label.DesiredSize.Width));
+            Canvas.SetLeft(label, labelLeft);
+            Canvas.SetTop(label, top + height + 4);
         }
 
         // Always show last label
@@ -320,10 +353,13 @@ public partial class StatsChartControl : System.Windows.Controls.UserControl
 
                 var text = data[lastIndex].Date.ToString("M/d");
                 var label = CreateLabel(text, _textBrush, 10);
-                label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                Canvas.SetLeft(label, x - label.DesiredSize.Width / 2);
-                Canvas.SetTop(label, top + height + 4);
                 ChartCanvas.Children.Add(label);
+                label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                var labelLeft = Math.Max(0, Math.Min(
+                    x - label.DesiredSize.Width / 2,
+                    ChartCanvas.ActualWidth - label.DesiredSize.Width));
+                Canvas.SetLeft(label, labelLeft);
+                Canvas.SetTop(label, top + height + 4);
             }
         }
     }
@@ -510,19 +546,19 @@ public partial class StatsChartControl : System.Windows.Controls.UserControl
         DrawHoverMarkers(pointData);
 
         // Build the Y-axis hover label (value) with a background that covers the static label
-        var yLabel = CreateLabel(FormatValue(pointData.DataPoint.Value), _highlightBrush, 10);
+        var yLabel = CreateLabel(FormatValue(pointData.DataPoint.Value), _highlightBrush, YAxisLabelFontSize);
         yLabel.FontWeight = FontWeights.Bold;
         _hoverYContainer = new Border
         {
             Background = _hoverBgBrush,
             CornerRadius = new CornerRadius(2),
-            Padding = new Thickness(2, 0, 2, 0),
+            Padding = new Thickness(HoverYAxisLabelPadding, 0, HoverYAxisLabelPadding, 0),
             Child = yLabel
         };
-        _hoverYContainer.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Canvas.SetLeft(_hoverYContainer, _plotLeft - _hoverYContainer.DesiredSize.Width - 2);
-        Canvas.SetTop(_hoverYContainer, pointData.Position.Y - _hoverYContainer.DesiredSize.Height / 2);
         ChartCanvas.Children.Add(_hoverYContainer);
+        _hoverYContainer.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Canvas.SetLeft(_hoverYContainer, _plotLeft - _hoverYContainer.DesiredSize.Width - HoverYAxisLabelGap);
+        Canvas.SetTop(_hoverYContainer, pointData.Position.Y - _hoverYContainer.DesiredSize.Height / 2);
 
         // Build the X-axis hover label (date) with a background that covers the static label
         var xLabel = CreateLabel(pointData.DataPoint.Date.ToString("M/d"), _highlightBrush, 10);
@@ -534,10 +570,13 @@ public partial class StatsChartControl : System.Windows.Controls.UserControl
             Padding = new Thickness(2, 0, 2, 0),
             Child = xLabel
         };
-        _hoverXContainer.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        Canvas.SetLeft(_hoverXContainer, pointData.Position.X - _hoverXContainer.DesiredSize.Width / 2);
-        Canvas.SetTop(_hoverXContainer, plotBottom + 2);
         ChartCanvas.Children.Add(_hoverXContainer);
+        _hoverXContainer.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var hoverXLeft = Math.Max(0, Math.Min(
+            pointData.Position.X - _hoverXContainer.DesiredSize.Width / 2,
+            ChartCanvas.ActualWidth - _hoverXContainer.DesiredSize.Width));
+        Canvas.SetLeft(_hoverXContainer, hoverXLeft);
+        Canvas.SetTop(_hoverXContainer, plotBottom + 2);
     }
 
     private void HideHoverLabels()

@@ -561,6 +561,7 @@ public partial class StatsPopupWindow : Window
         if (_isWindowMode)
         {
             PersistWindowModeBounds();
+            _viewModel.SetActive(false);
             Hide();
         }
         else
@@ -606,7 +607,11 @@ public partial class StatsPopupWindow : Window
     {
         if (_isWindowMode)
         {
-            if (!IsVisible) Show();
+            if (!IsVisible)
+            {
+                _viewModel.SetActive(true);
+                Show();
+            }
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
             return;
