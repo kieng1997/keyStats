@@ -16,6 +16,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: true
+          submodules: true
+
+      - name: Prepare MSYS2 clang64 toolchain
+        shell: pwsh
+        run: |
+          $clangBin = 'C:\msys64\clang64\bin'
+          $clangExe = Join-Path $clangBin 'clang.exe'
+          if (-not (Test-Path $clangExe)) {
+            $env:MSYSTEM = 'CLANG64'
+            & 'C:\msys64\usr\bin\bash.exe' -lc 'pacman -Sy --noconfirm --needed mingw-w64-clang-x86_64-toolchain'
+            if ($LASTEXITCODE -ne 0) {
+              throw "pacman failed to install mingw-w64-clang-x86_64-toolchain (exit $LASTEXITCODE)"
+            }
+          }
+          if (-not (Test-Path $clangExe)) {
+            throw "clang.exe not found at $clangExe"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $clangBin
+          Write-Host "Using clang: $clangExe"
 
       - name: Extract version
         id: version
@@ -31,8 +50,15 @@ jobs:
         shell: pwsh
         working-directory: KeyStats.Windows
         run: |
+          $clang = (Get-Command clang.exe -ErrorAction SilentlyContinue).Source
+          if ($clang -ne 'C:\msys64\clang64\bin\clang.exe') {
+            throw "Expected C:\msys64\clang64\bin\clang.exe first in PATH, got '$clang'"
+          }
           $version = '${{ steps.version.outputs.VERSION }}'
           .\build.ps1 -Configuration Release -Version $version
+          if (-not (Test-Path 'publish\octans_core.dll')) {
+            throw "publish\octans_core.dll was not produced by build.ps1"
+          }
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
