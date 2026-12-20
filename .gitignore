@@ -5,3 +5,4 @@ build/
 
 # Claude
 .claude/settings.json
+Octans/
