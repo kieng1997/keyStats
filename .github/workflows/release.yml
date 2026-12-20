@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-windows:
@@ -18,28 +22,23 @@ jobs:
           lfs: true
           submodules: true
 
-      - name: Prepare MSYS2 clang64 toolchain
-        shell: pwsh
-        run: |
-          $clangBin = 'C:\msys64\clang64\bin'
-          $clangExe = Join-Path $clangBin 'clang.exe'
-          if (-not (Test-Path $clangExe)) {
-            $env:MSYSTEM = 'CLANG64'
-            & 'C:\msys64\usr\bin\bash.exe' -lc 'pacman -Sy --noconfirm --needed mingw-w64-clang-x86_64-toolchain'
-            if ($LASTEXITCODE -ne 0) {
-              throw "pacman failed to install mingw-w64-clang-x86_64-toolchain (exit $LASTEXITCODE)"
-            }
-          }
-          if (-not (Test-Path $clangExe)) {
-            throw "clang.exe not found at $clangExe"
-          }
-          Add-Content -Path $env:GITHUB_PATH -Value $clangBin
-          Write-Host "Using clang: $clangExe"
+      - name: Build Octans native library
+        uses: ./.github/actions/build-octans
 
       - name: Extract version
         id: version
         shell: bash
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="0.0.0-ci.${RUN_NUMBER}"
+          else
+            version="${REF_NAME#v}"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_OUTPUT"
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -49,15 +48,32 @@ jobs:
       - name: Build Windows app
         shell: pwsh
         working-directory: KeyStats.Windows
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          $clang = (Get-Command clang.exe -ErrorAction SilentlyContinue).Source
-          if ($clang -ne 'C:\msys64\clang64\bin\clang.exe') {
-            throw "Expected C:\msys64\clang64\bin\clang.exe first in PATH, got '$clang'"
+          .\build.ps1 -Configuration Release -Version $env:VERSION -UsePrebuiltOctans
+
+      - name: Verify octans_core.dll in release package
+        shell: pwsh
+        working-directory: KeyStats.Windows
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          $zipPath = Join-Path 'dist' "KeyStats-Windows-$env:VERSION.zip"
+          if (-not (Test-Path $zipPath)) {
+            throw "Release ZIP not found: $zipPath"
           }
-          $version = '${{ steps.version.outputs.VERSION }}'
-          .\build.ps1 -Configuration Release -Version $version
-          if (-not (Test-Path 'publish\octans_core.dll')) {
-            throw "publish\octans_core.dll was not produced by build.ps1"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zipPath).Path)
+          try {
+            $entry = $zip.Entries | Where-Object { $_.FullName -ieq 'octans_core.dll' } | Select-Object -First 1
+            if ($null -eq $entry -or $entry.Length -le 0) {
+              throw "octans_core.dll is missing or empty at the ZIP root: $zipPath"
+            }
+            Write-Host "Verified octans_core.dll ($($entry.Length) bytes) in $zipPath"
+          }
+          finally {
+            $zip.Dispose()
           }
 
       - name: Upload Windows artifact
@@ -68,6 +84,7 @@ jobs:
           if-no-files-found: error
 
   create-release:
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     needs: [build-windows]
     runs-on: ubuntu-latest
     permissions:
@@ -84,7 +101,7 @@ jobs:
         run: ls -la release-assets/windows
 
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           files: release-assets/windows/*.zip
           fail_on_unmatched_files: true

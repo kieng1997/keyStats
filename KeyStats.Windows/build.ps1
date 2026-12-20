@@ -1,9 +1,10 @@
 ﻿# KeyStats Windows Build Script
-# Usage: .\build.ps1 [Release|Debug] [-Version <x.y.z>]
+# Usage: .\build.ps1 [Release|Debug] [-Version <x.y.z>] [-UsePrebuiltOctans]
 
 param(
     [string]$Configuration = "Release",
-    [string]$Version = ""
+    [string]$Version = "",
+    [switch]$UsePrebuiltOctans
 )
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -148,7 +149,14 @@ if (Test-Path $DistDir) {
     }
 }
 
-if ((Test-Path $OctansBuildScript) -and (Test-Path (Join-Path $OctansRepoDir "include\octans_core.h"))) {
+if ($UsePrebuiltOctans) {
+    if (-not (Test-Path $OctansDllPath)) {
+        Write-Host "Error: Prebuilt octans_core.dll not found: $OctansDllPath" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "Using prebuilt octans_core.dll: $OctansDllPath" -ForegroundColor Cyan
+}
+elseif ((Test-Path $OctansBuildScript) -and (Test-Path (Join-Path $OctansRepoDir "include\octans_core.h"))) {
     Write-Host "Building octans_core.dll from upstream Octans sources..." -ForegroundColor Cyan
     & $OctansBuildScript -OctansDir $OctansRepoDir -OutputPath $OctansDllPath
     if ($LASTEXITCODE -ne 0) {
