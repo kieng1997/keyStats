@@ -5,11 +5,19 @@ on:
     paths:
       - 'KeyStats.Windows/**'
       - '.github/workflows/windows-tests.yml'
+      - '.github/workflows/release.yml'
+      - '.github/actions/build-octans/**'
+      - 'Octans'
+      - '.gitmodules'
   push:
-    branches: [main]
+    branches: [master, dev]
     paths:
       - 'KeyStats.Windows/**'
       - '.github/workflows/windows-tests.yml'
+      - '.github/workflows/release.yml'
+      - '.github/actions/build-octans/**'
+      - 'Octans'
+      - '.gitmodules'
   workflow_dispatch:
 
 permissions:
@@ -28,8 +36,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           lfs: true
+          submodules: true
+      - name: Build Octans native library
+        uses: ./.github/actions/build-octans
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
       - name: Run Windows tests
         run: dotnet test KeyStats.Windows/KeyStats.Tests/KeyStats.Tests.csproj --configuration Release --verbosity normal
+      - name: Verify octans_core.dll in test output
+        shell: pwsh
+        run: |
+          $dll = 'KeyStats.Windows/KeyStats.Tests/bin/Release/net48/octans_core.dll'
+          if (-not (Test-Path $dll) -or (Get-Item $dll).Length -le 0) {
+            throw "octans_core.dll is missing or empty in test output: $dll"
+          }
+          Write-Host "Verified octans_core.dll in test output"

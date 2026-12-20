@@ -1,9 +1,10 @@
-# KeyStats Windows Build Script
-# Usage: .\build.ps1 [Release|Debug] [-Version <x.y.z>]
+﻿# KeyStats Windows Build Script
+# Usage: .\build.ps1 [Release|Debug] [-Version <x.y.z>] [-UsePrebuiltOctans]
 
 param(
     [string]$Configuration = "Release",
-    [string]$Version = ""
+    [string]$Version = "",
+    [switch]$UsePrebuiltOctans
 )
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -26,6 +27,9 @@ $ProjectDir = Join-Path $ScriptDir "KeyStats"
 $ProjectFile = Join-Path $ProjectDir "KeyStats.csproj"
 $OutputDir = Join-Path $ScriptDir "publish"
 $DistDir = Join-Path $ScriptDir "dist"
+$OctansBuildScript = Join-Path $ScriptDir "scripts\build-octans-dll.ps1"
+$OctansRepoDir = Join-Path (Split-Path -Parent $ScriptDir) "Octans"
+$OctansDllPath = Join-Path $ScriptDir "native\octans\bin\x64\octans_core.dll"
 
 # Version: explicit -Version wins; otherwise the newest v* tag in the repository;
 # git unavailable or no tag (source snapshot) falls back to the csproj. Tags only label the build,
@@ -142,6 +146,21 @@ if (Test-Path $DistDir) {
                 Write-Host "Warning: Could not remove $DistDir. Some files may be locked." -ForegroundColor Yellow
             }
         }
+    }
+}
+
+if ($UsePrebuiltOctans) {
+    if (-not (Test-Path $OctansDllPath)) {
+        Write-Host "Error: Prebuilt octans_core.dll not found: $OctansDllPath" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "Using prebuilt octans_core.dll: $OctansDllPath" -ForegroundColor Cyan
+}
+elseif ((Test-Path $OctansBuildScript) -and (Test-Path (Join-Path $OctansRepoDir "include\octans_core.h"))) {
+    Write-Host "Building octans_core.dll from upstream Octans sources..." -ForegroundColor Cyan
+    & $OctansBuildScript -OctansDir $OctansRepoDir -OutputPath $OctansDllPath
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Warning: Failed to rebuild octans_core.dll; continuing with existing binary if present." -ForegroundColor Yellow
     }
 }
 

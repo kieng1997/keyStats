@@ -26,6 +26,7 @@ public partial class App : System.Windows.Application
     private TrayIconHost? _trayIcon;
     private TrayIconViewModel? _trayIconViewModel;
     private TrayContextMenuHost? _trayContextMenuHost;
+    private TrayContextMenuHost? _transientContextMenuHost;
     private DispatcherTimer? _trayRecoveryTimer;
     private int _trayRecoveryAttempts;
     private const int TrayRecoveryMaxAttempts = 10;
@@ -37,6 +38,9 @@ public partial class App : System.Windows.Application
     private KeyboardHeatmapWindow? _keyboardHeatmapWindow;
     private KeyHistoryWindow? _keyHistoryWindow;
     private FloatingStatsWindow? _floatingStatsWindow;
+    private TaskbarBatteryCapsuleWindow? _taskbarBatteryCapsuleWindow;
+    private PeripheralBatteryPopupWindow? _peripheralBatteryPopupWindow;
+    private DeviceHotplugMonitor? _deviceHotplugMonitor;
     private MenuItem? _floatingStatsMenuItem;
     private DispatcherTimer? _floatingStatsVisibilityTimer;
     private System.Threading.Mutex? _singleInstanceMutex;
@@ -117,6 +121,7 @@ public partial class App : System.Windows.Application
                 () => statsManager.Settings.BackupRetentionDays);
             _scheduledBackupService.Start();
             InputMonitorService.Instance.StartMonitoring();
+            InitializePeripheralBattery();
 
             Console.WriteLine("Creating tray icon...");
             _trayIconViewModel = new TrayIconViewModel();
@@ -397,6 +402,85 @@ public partial class App : System.Windows.Application
         _floatingStatsWindow?.ApplyBehaviorSettings();
     }
 
+    private void InitializePeripheralBattery()
+    {
+        ApplyPeripheralBatterySettings();
+    }
+
+    public void ApplyPeripheralBatterySettings()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(ApplyPeripheralBatterySettings));
+            return;
+        }
+
+        var settings = StatsManager.Instance.Settings;
+        if (!settings.PeripheralBatteryEnabled)
+        {
+            // Fully tear down all peripheral monitoring resources so zero scanning/hooks/DLL calls occur.
+            _taskbarBatteryCapsuleWindow?.Dispose();
+            _taskbarBatteryCapsuleWindow = null;
+            _peripheralBatteryPopupWindow?.Dispose();
+            _peripheralBatteryPopupWindow = null;
+            _deviceHotplugMonitor?.Dispose();
+            _deviceHotplugMonitor = null;
+            PeripheralBatteryService.Instance.Stop();
+            return;
+        }
+
+        if (_deviceHotplugMonitor == null)
+        {
+            _deviceHotplugMonitor = new DeviceHotplugMonitor();
+            _deviceHotplugMonitor.DeviceChanged += (_, _) => PeripheralBatteryService.Instance.NotifyHotplugChanged();
+        }
+
+        PeripheralBatteryService.Instance.ApplySettings();
+
+        if (settings.TaskbarBatteryCapsuleEnabled)
+        {
+            if (_taskbarBatteryCapsuleWindow == null || _taskbarBatteryCapsuleWindow.IsDisposedOrClosed)
+            {
+                _taskbarBatteryCapsuleWindow?.Dispose();
+                _taskbarBatteryCapsuleWindow = new TaskbarBatteryCapsuleWindow();
+            }
+            else
+            {
+                _taskbarBatteryCapsuleWindow.RefreshVisibility();
+            }
+        }
+        else if (_taskbarBatteryCapsuleWindow != null)
+        {
+            _taskbarBatteryCapsuleWindow.Dispose();
+            _taskbarBatteryCapsuleWindow = null;
+        }
+    }
+
+    internal void TogglePeripheralBatteryPopup(int anchorX, int anchorY, TaskbarPlacementInfo? placement)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => TogglePeripheralBatteryPopup(anchorX, anchorY, placement)));
+            return;
+        }
+
+        _peripheralBatteryPopupWindow ??= new PeripheralBatteryPopupWindow();
+        _peripheralBatteryPopupWindow.ToggleAt(anchorX, anchorY, placement);
+    }
+
+    internal void ShowTransientContextMenuAtCursor(ContextMenu menu)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => ShowTransientContextMenuAtCursor(menu)));
+            return;
+        }
+
+        _transientContextMenuHost?.Dispose();
+        _transientContextMenuHost = new TrayContextMenuHost(menu);
+        _transientContextMenuHost.ShowAtCursor();
+    }
+
     public void ShowMainWindow()
     {
         _trayIconViewModel?.ShowMainWindow();
@@ -601,6 +685,8 @@ public partial class App : System.Windows.Application
         }
         _trayContextMenuHost?.Dispose();
         _trayContextMenuHost = null;
+        _transientContextMenuHost?.Dispose();
+        _transientContextMenuHost = null;
         if (_trayIcon != null)
         {
             _trayIcon.MouseClick -= OnTrayIconMouseClick;
@@ -611,6 +697,13 @@ public partial class App : System.Windows.Application
         _trayIconViewModel?.Cleanup();
         _floatingStatsWindow?.Close();
         _floatingStatsWindow = null;
+        _taskbarBatteryCapsuleWindow?.Dispose();
+        _taskbarBatteryCapsuleWindow = null;
+        _peripheralBatteryPopupWindow?.Dispose();
+        _peripheralBatteryPopupWindow = null;
+        _deviceHotplugMonitor?.Dispose();
+        _deviceHotplugMonitor = null;
+        PeripheralBatteryService.Instance.Stop();
         InputMonitorService.Instance.StopMonitoring();
         _scheduledBackupService?.Dispose();
         _scheduledBackupService = null;
@@ -751,11 +844,17 @@ public partial class App : System.Windows.Application
         {
             case PowerModes.Suspend:
                 Console.WriteLine("System suspend detected, flushing pending stats.");
-                StatsManager.Instance.FlushPendingSave();
                 InputMonitorService.Instance.ResetLastMousePosition();
+                // PBT_APMSUSPEND gives a short synchronous window before sleep; wait briefly
+                // so normal saves complete before suspend without ever hanging the UI thread.
+                ScheduleBackgroundFlush("power_suspend", TimeSpan.FromMilliseconds(1500));
                 break;
             case PowerModes.Resume:
                 ScheduleResumeRecovery("power_resume");
+                if (StatsManager.Instance.Settings.PeripheralBatteryEnabled)
+                {
+                    PeripheralBatteryService.Instance.NotifySystemResume();
+                }
                 break;
         }
     }
@@ -766,13 +865,49 @@ public partial class App : System.Windows.Application
         {
             case SessionSwitchReason.SessionLock:
                 Console.WriteLine("Session lock detected, flushing pending stats.");
-                StatsManager.Instance.FlushPendingSave();
+                ScheduleBackgroundFlush("session_lock", waitTimeout: null);
                 break;
             case SessionSwitchReason.SessionUnlock:
             case SessionSwitchReason.ConsoleConnect:
             case SessionSwitchReason.RemoteConnect:
                 ScheduleResumeRecovery($"session_{e.Reason}");
                 break;
+        }
+    }
+
+    private void ScheduleBackgroundFlush(string trigger, TimeSpan? waitTimeout)
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        // Capture the active StatsManager instance before offloading so a delayed task
+        // running during/after OnExit cannot recreate the singleton after Dispose().
+        var statsManager = StatsManager.Instance;
+
+        var flushTask = Task.Run(() =>
+        {
+            try
+            {
+                statsManager.FlushPendingSave();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Background flush failed ({trigger}): {ex}");
+            }
+        });
+
+        if (waitTimeout.HasValue)
+        {
+            try
+            {
+                flushTask.Wait(waitTimeout.Value);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Waiting for background flush failed ({trigger}): {ex}");
+            }
         }
     }
 
@@ -853,6 +988,12 @@ public partial class App : System.Windows.Application
         // Close any stale popup/owner left open across a desktop or session change.
         _trayContextMenuHost?.Dispose();
         _trayContextMenuHost = new TrayContextMenuHost(CreateContextMenu());
+        if (StatsManager.Instance.Settings.PeripheralBatteryEnabled &&
+            StatsManager.Instance.Settings.TaskbarBatteryCapsuleEnabled)
+        {
+            // Recreate or refresh taskbar capsule if Explorer restarted and destroyed the previous taskbar owner.
+            ApplyPeripheralBatterySettings();
+        }
 
         if (_trayRecoveryTimer == null)
         {
@@ -994,23 +1135,35 @@ public partial class App : System.Windows.Application
                 _hostWindow.Show();
             }
 
-            // Convert physical pixels to WPF device-independent pixels (DIPs).
-            // Forms.Control.MousePosition returns physical pixels, but WPF
-            // Window.Left/Top expect DIPs. Without this conversion the menu
-            // lands at the wrong position on high-DPI displays.
-            var source = PresentationSource.FromVisual(_hostWindow);
-            var dpiScaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-            var dpiScaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
-            _hostWindow.Left = cursor.X / dpiScaleX;
-            _hostWindow.Top = cursor.Y / dpiScaleY;
+            // Convert physical pixels to WPF device-independent pixels (DIPs) using the monitor
+            // under the cursor, then snap via Win32 SetWindowPos so negative coordinates and
+            // mixed-DPI secondary monitors position the context menu accurately.
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(_hostWindow).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                SetHostWindowPos(hwnd, IntPtr.Zero, cursor.X, cursor.Y, 1, 1, 0x0004 | 0x0010);
+            }
+            else
+            {
+                var source = PresentationSource.FromVisual(_hostWindow);
+                var dpiScaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+                var dpiScaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+                _hostWindow.Left = cursor.X / dpiScaleX;
+                _hostWindow.Top = cursor.Y / dpiScaleY;
+            }
 
             _hostWindow.Activate();
             _menu.PlacementTarget = _hostWindow.Anchor;
-            _menu.Placement = PlacementMode.Bottom;
+            _menu.Placement = PlacementMode.MousePoint;
             _menu.HorizontalOffset = 0;
             _menu.VerticalOffset = 0;
             _menu.IsOpen = true;
         }
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowPos")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetHostWindowPos(
+            IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
         public void Dispose()
         {

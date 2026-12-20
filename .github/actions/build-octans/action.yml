@@ -1,0 +1,42 @@
+name: Build Octans
+description: Prepare the MSYS2 clang64 toolchain and build octans_core.dll from the Octans submodule.
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare MSYS2 clang64 toolchain
+      shell: pwsh
+      run: |
+        $clangBin = 'C:\msys64\clang64\bin'
+        $clangExe = Join-Path $clangBin 'clang.exe'
+        if (-not (Test-Path $clangExe)) {
+          $env:MSYSTEM = 'CLANG64'
+          & 'C:\msys64\usr\bin\bash.exe' -lc 'pacman -Sy --noconfirm --needed mingw-w64-clang-x86_64-toolchain'
+          if ($LASTEXITCODE -ne 0) {
+            throw "pacman failed to install mingw-w64-clang-x86_64-toolchain (exit $LASTEXITCODE)"
+          }
+        }
+        if (-not (Test-Path $clangExe)) {
+          throw "clang.exe not found at $clangExe"
+        }
+        Add-Content -Path $env:GITHUB_PATH -Value $clangBin
+        Write-Host "Using clang: $clangExe"
+
+    - name: Build octans_core.dll
+      shell: pwsh
+      run: |
+        $clang = (Get-Command clang.exe -ErrorAction SilentlyContinue).Source
+        if ($clang -ne 'C:\msys64\clang64\bin\clang.exe') {
+          throw "Expected C:\msys64\clang64\bin\clang.exe first in PATH, got '$clang'"
+        }
+        if (-not (Test-Path 'Octans\include\octans_core.h')) {
+          throw "Octans submodule source not found at Octans\include\octans_core.h; checkout must include submodules"
+        }
+        & 'KeyStats.Windows\scripts\build-octans-dll.ps1'
+        if ($LASTEXITCODE -ne 0) {
+          throw "build-octans-dll.ps1 failed (exit $LASTEXITCODE)"
+        }
+        $dll = 'KeyStats.Windows\native\octans\bin\x64\octans_core.dll'
+        if (-not (Test-Path $dll)) {
+          throw "octans_core.dll was not produced at $dll"
+        }

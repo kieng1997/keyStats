@@ -195,10 +195,79 @@ public sealed class StatsPersistenceTests
         }
     }
 
+    [TestMethod]
+    public void FlushPendingSave_StopsOnlyDiskSaveTimersAndPreservesQueuedRefreshState()
+    {
+        using var directory = new TestDirectory();
+        var manager = (StatsManager)FormatterServices.GetUninitializedObject(typeof(StatsManager));
+        var stateLock = new object();
+        SetField(manager, "_lock", stateLock);
+        SetField(manager, "_midnightTimerLock", new object());
+        SetField(manager, "_recentKeyTimestamps", new Queue<DateTime>());
+        SetField(manager, "_recentClickTimestamps", new Queue<DateTime>());
+        SetField(manager, "<Settings>k__BackingField", new AppSettings());
+        SetField(manager, "<CurrentStats>k__BackingField", new DailyStats(DateTime.Today) { KeyPresses = 3 });
+        SetField(manager, "<History>k__BackingField", new Dictionary<string, DailyStats>());
+        SetField(manager, "_statsFilePath", Path.Combine(directory.Path, "daily_stats.json"));
+        SetField(manager, "_historyFilePath", Path.Combine(directory.Path, "history.json"));
+        SetField(manager, "_settingsFilePath", Path.Combine(directory.Path, "settings.json"));
+
+        var midnightTimer = new System.Timers.Timer(60_000) { AutoReset = false };
+        var statsUpdateTimer = new System.Timers.Timer(60_000) { AutoReset = false };
+        var mouseMoveTimer = new System.Timers.Timer(60_000) { AutoReset = false };
+        var settingsTimer = new System.Timers.Timer(60_000) { AutoReset = false };
+        var saveTimer = new System.Timers.Timer(60_000) { AutoReset = false };
+        SetField(manager, "_midnightTimer", midnightTimer);
+        SetField(manager, "_statsUpdateTimer", statsUpdateTimer);
+        SetField(manager, "_mouseMoveUpdateTimer", mouseMoveTimer);
+        SetField(manager, "_settingsSaveTimer", settingsTimer);
+        SetField(manager, "_saveTimer", saveTimer);
+        SetField(manager, "_pendingSave", true);
+        SetField(manager, "_pendingStatsUpdate", true);
+        SetField(manager, "_pendingMouseMoveUpdate", true);
+        SetField(manager, "_pendingSettingsSave", true);
+        midnightTimer.Start();
+        statsUpdateTimer.Start();
+        mouseMoveTimer.Start();
+        settingsTimer.Start();
+        saveTimer.Start();
+
+        try
+        {
+            manager.FlushPendingSave();
+
+            Assert.IsTrue(midnightTimer.Enabled, "FlushPendingSave must leave the midnight rollover timer running.");
+            Assert.IsTrue(statsUpdateTimer.Enabled, "FlushPendingSave must leave the UI stats refresh timer running.");
+            Assert.IsTrue(mouseMoveTimer.Enabled, "FlushPendingSave must leave the mouse move refresh timer running.");
+            Assert.IsFalse(saveTimer.Enabled, "FlushPendingSave must stop the debounced stats save timer.");
+            Assert.IsFalse(settingsTimer.Enabled, "FlushPendingSave must stop the debounced settings save timer.");
+            Assert.IsFalse(GetField<bool>(manager, "_pendingSave"), "The flushed stats save must no longer be pending.");
+            Assert.IsFalse(GetField<bool>(manager, "_pendingSettingsSave"), "The flushed settings save must no longer be pending.");
+            Assert.IsTrue(GetField<bool>(manager, "_pendingStatsUpdate"), "Queued UI refresh must stay pending after flush.");
+            Assert.IsTrue(GetField<bool>(manager, "_pendingMouseMoveUpdate"), "Queued mouse refresh must stay pending after flush.");
+            Assert.AreEqual(3, JsonSerializer.Deserialize<DailyStats>(File.ReadAllText(Path.Combine(directory.Path, "daily_stats.json")))!.KeyPresses);
+        }
+        finally
+        {
+            lock (stateLock)
+            {
+                SetField(manager, "_isDisposed", true);
+                foreach (var name in new[] { "_saveTimer", "_statsUpdateTimer", "_mouseMoveUpdateTimer", "_settingsSaveTimer", "_midnightTimer" })
+                {
+                    (typeof(StatsManager).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(manager)
+                        as System.Timers.Timer)?.Dispose();
+                }
+            }
+        }
+    }
+
     private static void SetField(object target, string name, object value)
     {
         var field = target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.IsNotNull(field, "Missing test setup field: " + name);
         field!.SetValue(target, value);
     }
+
+    private static T? GetField<T>(object target, string name) =>
+        (T?)target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(target);
 }

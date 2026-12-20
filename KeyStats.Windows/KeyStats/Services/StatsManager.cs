@@ -132,7 +132,7 @@ public class StatsManager : IDisposable
 
         if (CurrentStats.Date.Date != DateTime.Today)
         {
-            SynchronizeCurrentDay(DateTime.Today, notifyStatsUpdate: false);
+            SynchronizeCurrentDay(null, notifyStatsUpdate: false);
         }
         else
         {
@@ -406,9 +406,13 @@ public class StatsManager : IDisposable
         return RolloverToDateLocked(DateTime.Today);
     }
 
-    private void CompleteDayRollover()
+    private void CompleteDayRollover(bool notifyStatsUpdate = true)
     {
-        NotifyStatsUpdate();
+        if (notifyStatsUpdate)
+        {
+            NotifyStatsUpdate();
+        }
+
         SaveStats();
         // Persist History too — past-day data just changed (today's counters were
         // archived and possibly missing days were back-filled).
@@ -1308,10 +1312,11 @@ public class StatsManager : IDisposable
             _midnightTimer?.Dispose();
 
             var now = DateTime.Now;
-            var nextMidnight = DateTime.Today.AddDays(1);
+            var nextMidnight = now.Date.AddDays(1);
             var timeUntilMidnight = nextMidnight - now;
+            var intervalMs = Math.Max(1.0, timeUntilMidnight.TotalMilliseconds);
 
-            _midnightTimer = new Timer(timeUntilMidnight.TotalMilliseconds);
+            _midnightTimer = new Timer(intervalMs);
             _midnightTimer.Elapsed += (_, _) => PerformMidnightReset();
             _midnightTimer.AutoReset = false;
             _midnightTimer.Start();
@@ -1320,14 +1325,16 @@ public class StatsManager : IDisposable
 
     private void PerformMidnightReset()
     {
-        SynchronizeCurrentDay(DateTime.Now, notifyStatsUpdate: true);
+        // Schedule before synchronizing so crossing midnight between the two calls
+        // can never cancel a pending rollover without immediately synchronizing the new day.
         ScheduleNextMidnightReset();
+        SynchronizeCurrentDay(null, notifyStatsUpdate: true);
     }
 
     public void HandleSystemResume()
     {
-        SynchronizeCurrentDay(DateTime.Now, notifyStatsUpdate: true);
         ScheduleNextMidnightReset();
+        SynchronizeCurrentDay(null, notifyStatsUpdate: true);
     }
 
     public void ResetStats()
@@ -1354,28 +1361,22 @@ public class StatsManager : IDisposable
         LocalStatsReset?.Invoke();
     }
 
-    private void SynchronizeCurrentDay(DateTime targetDate, bool notifyStatsUpdate)
+    private void SynchronizeCurrentDay(DateTime? targetDate, bool notifyStatsUpdate)
     {
         bool changed;
         lock (_lock)
         {
-            changed = RolloverToDateLocked(targetDate.Date);
+            if (targetDate == null && _isDisposed) return;
+
+            // Sample today inside the lock so a stale pre-midnight sample cannot roll
+            // today's stats backwards after another thread already crossed midnight.
+            changed = RolloverToDateLocked(targetDate ?? DateTime.Today);
         }
 
-        if (!changed)
+        if (changed)
         {
-            return;
+            CompleteDayRollover(notifyStatsUpdate);
         }
-
-        if (notifyStatsUpdate)
-        {
-            NotifyStatsUpdate();
-        }
-
-        SaveStats();
-        // Persist History too — past-day data just changed (today's counters were
-        // archived and possibly missing days were back-filled).
-        SaveHistory();
     }
 
     /// <summary>
@@ -2967,16 +2968,16 @@ public class StatsManager : IDisposable
 
     public void FlushPendingSave()
     {
-        StopActivityTimers();
-        StopMidnightTimer();
-
         lock (_lock)
         {
             if (_isDisposed) return;
 
+            // Only cancel pending disk-save debounce timers; leave UI refresh timers,
+            // their pending flags and the midnight timer running so a delayed background
+            // flush (for example after unlock) cannot drop queued updates or rollover.
+            StopTimer(_saveTimer);
+            StopTimer(_settingsSaveTimer);
             _pendingSave = false;
-            _pendingStatsUpdate = false;
-            _pendingMouseMoveUpdate = false;
             _pendingSettingsSave = false;
         }
 

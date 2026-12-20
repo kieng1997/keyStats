@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-windows:
@@ -16,11 +20,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: true
+          submodules: true
+
+      - name: Build Octans native library
+        uses: ./.github/actions/build-octans
 
       - name: Extract version
         id: version
         shell: bash
-        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="0.0.0-ci.${RUN_NUMBER}"
+          else
+            version="${REF_NAME#v}"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_OUTPUT"
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -30,9 +48,33 @@ jobs:
       - name: Build Windows app
         shell: pwsh
         working-directory: KeyStats.Windows
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          $version = '${{ steps.version.outputs.VERSION }}'
-          .\build.ps1 -Configuration Release -Version $version
+          .\build.ps1 -Configuration Release -Version $env:VERSION -UsePrebuiltOctans
+
+      - name: Verify octans_core.dll in release package
+        shell: pwsh
+        working-directory: KeyStats.Windows
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          $zipPath = Join-Path 'dist' "KeyStats-Windows-$env:VERSION.zip"
+          if (-not (Test-Path $zipPath)) {
+            throw "Release ZIP not found: $zipPath"
+          }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zipPath).Path)
+          try {
+            $entry = $zip.Entries | Where-Object { $_.FullName -ieq 'octans_core.dll' } | Select-Object -First 1
+            if ($null -eq $entry -or $entry.Length -le 0) {
+              throw "octans_core.dll is missing or empty at the ZIP root: $zipPath"
+            }
+            Write-Host "Verified octans_core.dll ($($entry.Length) bytes) in $zipPath"
+          }
+          finally {
+            $zip.Dispose()
+          }
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
@@ -42,6 +84,7 @@ jobs:
           if-no-files-found: error
 
   create-release:
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     needs: [build-windows]
     runs-on: ubuntu-latest
     permissions:
@@ -58,7 +101,7 @@ jobs:
         run: ls -la release-assets/windows
 
       - name: Create Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           files: release-assets/windows/*.zip
           fail_on_unmatched_files: true
